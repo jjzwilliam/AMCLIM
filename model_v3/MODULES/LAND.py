@@ -2,6 +2,7 @@ from INPUT.input import *
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
+import MODULES.UREASE as UREASE
 import sys
 
 ###################################
@@ -329,6 +330,12 @@ class LAND_module:
         self.o_NO3washoff = np.zeros(outarray_shape)
         self.o_NO3leaching = np.zeros(outarray_shape)
         self.o_NO3diff = np.zeros(outarray_shape)
+        ## urease scheme (CONFIG_urease): hourly urease factor M per soil layer and
+        ## its daily mean in the 0-2 cm layer (output, dimensionless)
+        self.urease_on = False
+        if CONFIG_urease is True:
+            self.urease_M = np.ones(tlvl)
+            self.o_ureaseM = np.full(outarray_shape,np.nan)
 
 
         if grazing is True:
@@ -985,6 +992,8 @@ class LAND_module:
             self.o_NO3washoff[dayidx] = np.nansum(self.NO3washoff[1:],axis=0)
             self.o_NO3leaching[dayidx] = np.nansum(self.NO3infil[-1,1:],axis=0)
             self.o_NO3diff[dayidx] = np.nansum(self.NO3diffusiondown[-1,1:],axis=0)
+            if self.urease_on:
+                self.o_ureaseM[dayidx] = np.mean(self.urease_M[0,1:],axis=0)
         return
 
     ## sensitivity tests
@@ -1149,6 +1158,16 @@ class LAND_module:
             ## test
             winter_harvestdate = winter_plantdate + 120
         sourcelayer = self.source_layer(tech)
+
+        ## urease scheme: the urease factor M limits the hydrolysis of chemical urea (CONFIG_urease);
+        ## state (E, Ba, Bd, SN) per soil layer, starting from the reference state (E = 1);
+        ## the first simulated year serves as spin-up
+        self.urease_on = (CONFIG_urease is True) and (manure_fert is False) and (chem_fert_type == 'urea')
+        if self.urease_on:
+            self.urease_state = [UREASE.init_state(theta_fc.shape) for ul in np.arange(3)]
+            ## paddy rice is flooded while the crop grows: urease makers fully active (s = 1)
+            urease_paddy = (crop == 'rice')
+        kh_urea = [0.03, 0.03, 0.03]
         
         ###################################
         ## chemical fertilizer application
@@ -1293,6 +1312,19 @@ class LAND_module:
                             theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[0,hh+1],temp=self.soil_temp[0,hh+1])
                 Rdiffsrfgas = diff_resistance(distance=pmids[0],phase='gaseous',
                             theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[0,hh+1],temp=self.soil_temp[0,hh+1])
+
+                ## urease scheme: advance the urease state of each soil layer by one time step and
+                ## scale the hydrolysis rate constant of urea (k_h = 0.03 per hour) by M
+                if self.urease_on:
+                    crop_on = (crop_stage > 0).astype(float)
+                    flooded = (crop_on > 0) if urease_paddy else None
+                    for ul in np.arange(3):
+                        ulidx = int(np.floor(ul/2))
+                        UREASE.add_fertiliser(self.urease_state[ul],np.nan_to_num(self.urea[hh+1]))
+                        WFPS_ul = np.clip(self.theta[ul,hh+1]/self.soil_satmoist[ulidx,hh+1],0.0,1.0)
+                        self.urease_M[ul,hh+1] = UREASE.step(self.urease_state[ul],self.soil_temp[ulidx,hh+1],
+                                                    WFPS_ul,crop_on,dt=timestep,flooded=flooded)
+                        kh_urea[ul] = 0.03*self.urease_M[ul,hh+1]
                 
                 for ll in np.arange(3):
                     ## lldix: index for soil temp, moisture
@@ -1327,7 +1359,7 @@ class LAND_module:
                                 ## urea hydrolysis
                                 self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
                                                                                                             WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
-                                                                                                            delta_t=timestep,k_h=0.03)
+                                                                                                            delta_t=timestep,k_h=kh_urea[ll])
                                 ## subtracting chemical losses
                                 self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
                                 ## urea concentration
@@ -1363,7 +1395,7 @@ class LAND_module:
                                 ## urea hydrolysis
                                 self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
                                                                                                             WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
-                                                                                                            delta_t=timestep,k_h=0.03)
+                                                                                                            delta_t=timestep,k_h=kh_urea[ll])
                                 ## subtracting chemical losses
                                 self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
                                 ## urea concentration
@@ -1394,7 +1426,7 @@ class LAND_module:
                                 ## urea hydrolysis
                                 self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
                                                                                                             WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
-                                                                                                            delta_t=timestep,k_h=0.03)
+                                                                                                            delta_t=timestep,k_h=kh_urea[ll])
                                 ## subtracting chemical losses
                                 self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
                                 ## urea concentration

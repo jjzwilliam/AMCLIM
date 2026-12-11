@@ -60,3 +60,15 @@ AMCLIM_INPUT_PATH=<testbox>/igp AMCLIM_OUTPUT_PATH=<runs>/main_igp AMCLIM_YEAR=2
 AMCLIM_NLAT=10 AMCLIM_NLON=12 AMCLIM_LAT_NORTH=33.0 AMCLIM_LON_WEST=70.0 \
 PYTHONPATH=tests/mpi_stub python AMCLIM-LAND-chemfert-main.py wheat
 ```
+
+## Urease scheme
+
+The urease scheme (v1.1, `CONFIG_urease` in `CONFIG/config.py`, off by default) can be switched on
+for a run without editing the config by setting `AMCLIM_UREASE=1`, for example:
+
+```
+AMCLIM_UREASE=1 python tests/run_testbox.py --input-dir <scratch>/testbox/igp --output-dir <runs>/igp_urease
+```
+
+With the scheme on, chemical urea cases also save `o_ureaseM`, the daily mean urease factor M in the
+0–2 cm layer. With it off, the outputs must be identical to the run before the scheme was added.

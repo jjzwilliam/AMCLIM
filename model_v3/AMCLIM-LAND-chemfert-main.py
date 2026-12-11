@@ -36,6 +36,9 @@ techs = {
     "deep injection": 'injection'
 }
 sim = 'base'
+## urease scheme on: output files are named urease.<crop>... instead of base.<crop>...
+if CONFIG.CONFIG_urease:
+    sim = 'urease'
 
 
 band = int(NLAT/size)
@@ -75,6 +78,9 @@ sim_type='base',output_stat=True,quality_check=True)
             sendNO3washoff = np.transpose(chemfertapp_sim.o_NO3washoff,(1,0,2)).reshape((band,newshape))
             sendNO3leaching = np.transpose(chemfertapp_sim.o_NO3leaching,(1,0,2)).reshape((band,newshape))
             sendNO3diff = np.transpose(chemfertapp_sim.o_NO3diff,(1,0,2)).reshape((band,newshape))
+            out_urease = chemfertapp_sim.urease_on
+            if out_urease:
+                sendureaseM = np.transpose(chemfertapp_sim.o_ureaseM,(1,0,2)).reshape((band,newshape))
 
             NH3flux = None
             Nwashoff = None
@@ -87,6 +93,7 @@ sim_type='base',output_stat=True,quality_check=True)
             NO3washoff = None
             NO3leaching = None
             NO3diff = None
+            ureaseM = None
 
             if rank == 0:
                 NH3flux = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
@@ -100,6 +107,8 @@ sim_type='base',output_stat=True,quality_check=True)
                 NO3washoff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
                 NO3leaching = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
                 NO3diff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                if out_urease:
+                    ureaseM = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
 
             comm.Gather(sendNH3flux, NH3flux, root=0)
             comm.Gather(sendwashoff, Nwashoff, root=0)
@@ -112,6 +121,8 @@ sim_type='base',output_stat=True,quality_check=True)
             comm.Gather(sendNO3washoff, NO3washoff, root=0)
             comm.Gather(sendNO3leaching, NO3leaching, root=0)
             comm.Gather(sendNO3diff, NO3diff, root=0)
+            if out_urease:
+                comm.Gather(sendureaseM, ureaseM, root=0)
 
             if rank == 0:
                 nlat = NLAT
@@ -172,6 +183,11 @@ sim_type='base',output_stat=True,quality_check=True)
                 outds.NO3leaching.attrs["long name"] = 'Nitrate leaching from fertilizer application'
                 outds.NO3diff.attrs["unit"] = 'gN/day'
                 outds.NO3diff.attrs["long name"] = 'Nitrate diffusion to deep soil from fertilizer application'
+                outds.attrs["urease_scheme"] = "on" if CONFIG.CONFIG_urease else "off"
+                if out_urease:
+                    outds["ureaseM"] = (['time','lat','lon'],np.transpose(ureaseM.reshape((NLAT,ND,NLON)),(1,0,2)))
+                    outds.ureaseM.attrs["unit"] = '1'
+                    outds.ureaseM.attrs["long name"] = 'Urease factor M (daily mean, 0-2 cm soil layer)'
 
                 comp = dict(zlib=True, complevel=9)
                 encoding = {var: comp for var in outds.data_vars}
