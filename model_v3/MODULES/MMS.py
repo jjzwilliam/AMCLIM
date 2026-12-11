@@ -428,23 +428,24 @@ class MMS_module:
                 self.evap_sim = self.evap_sim*1e6*timestep*3600*f_evap_correct
 
         elif mms_type == "MMS_open":
-            evap_data = evap_file.evabs[dayidx]*(-1e6)
-            rain_data = rain_file.tcrw[dayidx]*1e3
-            ram1_data = ratm_file.RAM1[dayidx]
-            rb1_data = ratm_file.RB1[dayidx]
+            ## hourly met data: evap and rain in g/m2 per hour (as in LAND.sim_env)
+            evap_data = evap_file.evabs[hhidx:hhidx+24]*(-1e6)
+            rain_data = rain_file.tcrw[hhidx:hhidx+24]*1e3
+            ram1_data = ratm_file.RAM1[hhidx:hhidx+24]
+            rb1_data = ratm_file.RB1[hhidx:hhidx+24]
             if mms_phase == "liquid":
                 self.T_sim[1:] = temp_data
                 self.u_sim[1:] = wind_profile(uref=wind_data,height_ref=wind_data_height,height_out=ref_height,zo=zo_barn)
-                self.evap_sim[1:] = evap_data/24
-                self.rainfall[1:] = rain_data/24
+                self.evap_sim[1:] = evap_data
+                self.rainfall[1:] = rain_data
             elif mms_phase == "solid":
-                groundtemp_datalvl1 = groundtemp_filelvl1.stl1[dayidx] - 273.15
+                groundtemp_datalvl1 = groundtemp_filelvl1.stl1[hhidx:hhidx+24] - 273.15
                 self.T_sim[1:] = temp_data
                 self.T_gnd[1:] = groundtemp_datalvl1
                 self.u_sim[1:] = wind_data
                 self.RH_sim[1:] = rhum_data
-                self.evap_sim[1:] = evap_data/24
-                self.rainfall[1:] = rain_data/24
+                self.evap_sim[1:] = evap_data
+                self.rainfall[1:] = rain_data
                 self.R_atm[1:] = ram1_data+rb1_data
             self.met_input_interp(template=self.animal_file['Excreted_N'][self.lvl_idx])
         return
