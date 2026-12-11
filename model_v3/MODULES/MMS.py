@@ -390,13 +390,11 @@ class MMS_module:
 
     def sim_env(self,mms_type,mms_phase,dayidx):
 
-        if dayidx >= Days:
-            dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        
-        hhidx = dayidx*24
-        temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
-        rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
-        wind_data = wind_file.wind10m[hhidx:hhidx+24]
+        ## hourly met data of the day, all rows
+        met = MetReader()
+        temp_data = met.hourly("t2m",dayidx) - 273.15
+        rhum_data = met.hourly("rhum2m",dayidx)
+        wind_data = met.hourly("wind10m",dayidx)
 
         if mms_type == 'MMS_cover':
             mms_type = 'MMS_indoor'
@@ -429,17 +427,17 @@ class MMS_module:
 
         elif mms_type == "MMS_open":
             ## hourly met data: evap and rain in g/m2 per hour (as in LAND.sim_env)
-            evap_data = evap_file.evabs[hhidx:hhidx+24]*(-1e6)
-            rain_data = rain_file.tcrw[hhidx:hhidx+24]*1e3
-            ram1_data = ratm_file.RAM1[hhidx:hhidx+24]
-            rb1_data = ratm_file.RB1[hhidx:hhidx+24]
+            evap_data = met.hourly("evabs",dayidx)*(-1e6)
+            rain_data = met.hourly("tcrw",dayidx)*1e3
+            ram1_data = met.hourly("RAM1",dayidx)
+            rb1_data = met.hourly("RB1",dayidx)
             if mms_phase == "liquid":
                 self.T_sim[1:] = temp_data
                 self.u_sim[1:] = wind_profile(uref=wind_data,height_ref=wind_data_height,height_out=ref_height,zo=zo_barn)
                 self.evap_sim[1:] = evap_data
                 self.rainfall[1:] = rain_data
             elif mms_phase == "solid":
-                groundtemp_datalvl1 = groundtemp_filelvl1.stl1[hhidx:hhidx+24] - 273.15
+                groundtemp_datalvl1 = met.hourly("stl1",dayidx) - 273.15
                 self.T_sim[1:] = temp_data
                 self.T_gnd[1:] = groundtemp_datalvl1
                 self.u_sim[1:] = wind_data

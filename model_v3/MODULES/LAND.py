@@ -401,33 +401,30 @@ class LAND_module:
             self.o_soil_TAN = np.zeros(outarray_shape)
         
     def sim_env(self,dayidx):
-        if dayidx >= Days:
-            dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        #### environmental conditions
-        ## met data are hourly
-        hhidx = dayidx*24
+        #### environmental conditions: hourly met data of the day for this rank's rows
+        met = MetReader(self.plat1,self.plat2)
         ## soil temperature; K to degC
-        self.soil_temp[0,1:] = groundtemp_filelvl1.stl1[hhidx:hhidx+24,self.plat1:self.plat2,:] - 273.15
-        self.soil_temp[1,1:] = groundtemp_filelvl2.stl2[hhidx:hhidx+24,self.plat1:self.plat2,:] - 273.15
+        self.soil_temp[0,1:] = met.hourly("stl1",dayidx) - 273.15
+        self.soil_temp[1,1:] = met.hourly("stl2",dayidx) - 273.15
         ## soil moisture; m3/m3
-        self.soil_moist[0,1:] = soilmoist_filelvl1.swvl1[hhidx:hhidx+24,self.plat1:self.plat2,:]
-        self.soil_moist[1,1:] = soilmoist_filelvl2.swvl2[hhidx:hhidx+24,self.plat1:self.plat2,:]
+        self.soil_moist[0,1:] = met.hourly("swvl1",dayidx)
+        self.soil_moist[1,1:] = met.hourly("swvl2",dayidx)
         self.soil_moist = np.maximum(self.soil_moist,0.0)
 
         ## relative humidity 
-        self.rhum[1:] = rhum_file.rhum2m[hhidx:hhidx+24,self.plat1:self.plat2,:]
+        self.rhum[1:] = met.hourly("rhum2m",dayidx)
         ## evaporation from bare soil; m to g/m2/s
-        self.evap[1:] = evap_file.evabs[hhidx:hhidx+24,self.plat1:self.plat2,:]*(-1e6)/(timestep*3600)
+        self.evap[1:] = met.hourly("evabs",dayidx)*(-1e6)/(timestep*3600)
         ## rainfall; kg/m2 to g/m2/s
-        self.rainfall[1:] = rain_file.tcrw[hhidx:hhidx+24,self.plat1:self.plat2,:]*1e3/(timestep*3600)
+        self.rainfall[1:] = met.hourly("tcrw",dayidx)*1e3/(timestep*3600)
         ## surface runoff; m to m/s
-        self.surfrunoffrate[1:] = runoff_file.sro[hhidx:hhidx+24,self.plat1:self.plat2,:]/(timestep*3600)
+        self.surfrunoffrate[1:] = met.hourly("sro",dayidx)/(timestep*3600)
         ## sub-surface runoff; m to m/s
-        self.subrunoffrate[1:] = subrunoff_file.ssro[hhidx:hhidx+24,self.plat1:self.plat2,:]/(timestep*3600)
+        self.subrunoffrate[1:] = met.hourly("ssro",dayidx)/(timestep*3600)
         ## atmospheric resistances; s/m
-        self.R_atm[1:] = ratm_file.RAM1[hhidx:hhidx+24,self.plat1:self.plat2,:]+ratm_file.RB1[hhidx:hhidx+24,self.plat1:self.plat2,:]
+        self.R_atm[1:] = met.hourly("RAM1",dayidx)+met.hourly("RB1",dayidx)
 
-        soilbd_ds = open_ds(infile_path+soil_data_path+soilbdfile)
+        soilbd_ds = open_static(infile_path+soil_data_path+soilbdfile)
         ## buld density unit: kg/dm3
         soilbd = soilbd_ds.T_BULK_DEN.values[self.plat1:self.plat2,:]
         soilporosity = 1 - (soilbd/(rho_soil/1000))
@@ -487,7 +484,7 @@ class LAND_module:
 
     def chem_fert_type(self):
         ## country level chemical fertilizer use: 1) ammonium N, 2) nitrate N, 3) urea N
-        fertds = open_ds(infile_path+crop_data_path+fertfilename)
+        fertds = open_static(infile_path+crop_data_path+fertfilename)
         nitN = fertds.nitrate_fert.sel(year=sim_year).values
         ammN = fertds.ammonium_fert.sel(year=sim_year).values
         ureaN = fertds.urea_fert.sel(year=sim_year).values
@@ -513,12 +510,12 @@ class LAND_module:
 
     def chem_fert_input(self,crop):
         ## read N application rates dataset for crops
-        fertds = open_ds(infile_path+crop_data_path+crop+cropfileformat)
+        fertds = open_static(infile_path+crop_data_path+crop+cropfileformat)
         ## crop calendar dataset
         ## new GGCMI crop calendar
         cropcalspath = infile_path+crop_data_path+crop_GGCMI_p3_calendar+crop+crop_GGCMI_p3_calendarformat
         ## base soil pH dataset
-        soilpHds = open_ds(infile_path+soil_data_path+soilpHfile)
+        soilpHds = open_static(infile_path+soil_data_path+soilpHfile)
 
         totalN = fertds.TotalN.sel(year=sim_year).values*1e3
         print("Total N: ",np.nansum(totalN[self.plat1:self.plat2,:]/1e9))
@@ -575,7 +572,7 @@ class LAND_module:
 
     def pp_chem_fert_input(self,crop,yearofsim,ncfile_o=False):
         ## read N application rates dataset for crops
-        fertds = open_ds(infile_path+crop_data_path+crop+cropfileformat)
+        fertds = open_static(infile_path+crop_data_path+crop+cropfileformat)
 
         totalN = fertds.TotalN.sel(year=yearofsim).values*1e3
         print("Total N: ",np.nansum(totalN/1e9)," GgN")
@@ -666,9 +663,9 @@ class LAND_module:
         manureds = open_ds(output_path+livestock_name+'.'+production_system+'.'+mms_cat+'.'+phase+\
                                 '.'+str(sim_year)+'.manureapp.nc')
         ## crop calendar dataset
-        calds = open_ds(infile_path+crop_data_path+manure_appcalendar)
+        calds = open_static(infile_path+crop_data_path+manure_appcalendar)
 
-        soilpHds = open_ds(infile_path+soil_data_path+soilpHfile)
+        soilpHds = open_static(infile_path+soil_data_path+soilpHfile)
         soilph = np.zeros(CONFIG_mtrx2)
         soilph[:] = soilpHds.T_PH_H2O.values
         self.pH = soilph[:,self.plat1:self.plat2,:] 
@@ -1117,17 +1114,17 @@ class LAND_module:
     def land_sim(self,start_day_idx,end_day_idx,chem_fert_type,tech,manure_fert=False,manure_type=None,
                     crop=None,sim='base',stvar=False,st=False):
         ## soil clay, sand, silt fraction
-        soilclayds = open_ds(infile_path+soil_data_path+soilclayfile)
+        soilclayds = open_static(infile_path+soil_data_path+soilclayfile)
         soilclay = soilclayds.T_CLAY.values
-        soilsandds = open_ds(infile_path+soil_data_path+soilsandfile)
+        soilsandds = open_static(infile_path+soil_data_path+soilsandfile)
         soilsand = soilsandds.T_SAND.values
-        soilsiltds = open_ds(infile_path+soil_data_path+soilsiltfile)
+        soilsiltds = open_static(infile_path+soil_data_path+soilsiltfile)
         soilsilt = soilsiltds.T_SILT.values
         ## soil organic carbon
-        soilocds = open_ds(infile_path+soil_data_path+soilorgCfile)
+        soilocds = open_static(infile_path+soil_data_path+soilorgCfile)
         soiloc = soilocds.T_OC.values
         ## soil bulk density
-        soilbd_ds = open_ds(infile_path+soil_data_path+soilbdfile)
+        soilbd_ds = open_static(infile_path+soil_data_path+soilbdfile)
         soilbd = soilbd_ds.T_BULK_DEN.values
         ## adsorption constant
         Kd = ammonium_adsorption(clay_content=soilclay)[self.plat1:self.plat2,:]
@@ -1138,7 +1135,7 @@ class LAND_module:
         ## wilting point
         theta_wp = soil_wilting_point(fsand=soilsand,fclay=soilclay)[self.plat1:self.plat2,:]
         ## irrigated croplands index
-        irrigatedcroplandds = open_ds(infile_path+crop_data_path+croplandtypefile)
+        irrigatedcroplandds = open_static(infile_path+crop_data_path+croplandtypefile)
         ## Note that irrigated cropland index is 2 (rainfed cropland index is 1)
         irrigated_croplandidx = irrigatedcroplandds.croplandsidx.values[self.plat1:self.plat2,:]
         ## crop calendar that detenmines the N uptake by crops
@@ -1150,7 +1147,7 @@ class LAND_module:
             harvestidx = harvestidx[self.plat1:self.plat2,:]
         else:
             ## crop calendar dataset
-            calds = open_ds(infile_path+crop_data_path+manure_appcalendar)
+            calds = open_static(infile_path+crop_data_path+manure_appcalendar)
             spring_plantdate = calds.spring_plant_mean.values[self.plat1:self.plat2,:]
             ## test
             spring_harvestdate = spring_plantdate + 120
@@ -1824,15 +1821,15 @@ class LAND_module:
     ## main sim function for grazing
     def grazing_sim(self,livestock_name,production_system,start_day_idx,end_day_idx,span_day=grazing_span,sim='base',stvar=False,st=False):
         print('current simulation is for: '+str(livestock_name)+" grazing")
-        soilclayds = open_ds(infile_path+soil_data_path+soilclayfile)
+        soilclayds = open_static(infile_path+soil_data_path+soilclayfile)
         soilclay = soilclayds.T_CLAY.values
-        soilsiltds = open_ds(infile_path+soil_data_path+soilsiltfile)
+        soilsiltds = open_static(infile_path+soil_data_path+soilsiltfile)
         soilsilt = soilsiltds.T_SILT.values
-        soilocds = open_ds(infile_path+soil_data_path+soilorgCfile)
+        soilocds = open_static(infile_path+soil_data_path+soilorgCfile)
         soiloc = soilocds.T_OC.values
-        soilbd_ds = open_ds(infile_path+soil_data_path+soilbdfile)
+        soilbd_ds = open_static(infile_path+soil_data_path+soilbdfile)
         soilbd = soilbd_ds.T_BULK_DEN.values
-        soilpHds = open_ds(infile_path+soil_data_path+soilpHfile)
+        soilpHds = open_static(infile_path+soil_data_path+soilpHfile)
         soilph = np.zeros(CONFIG_mtrx2)
         soilph[:] = soilpHds.T_PH_H2O.values
         Kd = ammonium_adsorption(clay_content=soilclay)[self.plat1:self.plat2,:]
@@ -1844,9 +1841,9 @@ class LAND_module:
             print('seasonal grazing of mixed production system '+str(livestock_name))
             animal_file_name = CONFIG_animal_file_dict[livestock_name]
             MMS_file_name = CONFIG_MMS_file_dict[livestock_name]
-            livestockNfactords = open_ds(infile_path+animal_data_path+CONFIG_livestockNfactorfile)
-            livestockds = open_ds(infile_path+animal_data_path+animal_file_name)
-            mmsds = open_ds(infile_path+animal_data_path+MMS_file_name)
+            livestockNfactords = open_static(infile_path+animal_data_path+CONFIG_livestockNfactorfile)
+            livestockds = open_static(infile_path+animal_data_path+animal_file_name)
+            mmsds = open_static(infile_path+animal_data_path+MMS_file_name)
             ## lvl idx 1 is the [Mixed] production system; see config.py
             yearly_factor = livestockNfactords.yearly_factor.sel(year=sim_year)
             excretN_info = livestockds['Excreted_N'][1][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]
@@ -1860,11 +1857,8 @@ class LAND_module:
                     self.f_ruminants_grazing = self.f_ruminants_grazing + f_mms[self.plat1:self.plat2,:]
                 except:pass
             ## 10d running average of daily minimum temperature
-            tempmin = temp_file.t2m.resample(time="D").min()
-            tempmin10d = tempmin.rolling(time=10).mean().values 
-            ## drop nan values due to dataarray rolling
-            for dd in np.arange(0,10):
-                tempmin10d[dd] = tempmin10d[-1] + dd*(tempmin10d[10] - tempmin10d[-1])/10
+            ## 10-day running mean of daily minimum 2m temperature (K)
+            tempmin10d = tempmin10d_running()
             ## IMPORTANT: kelvin to degC
             self.tempmin10d_avg[:] = tempmin10d[:,self.plat1:self.plat2,:] - 273.15
             self.grazing_dailyidx[self.tempmin10d_avg>10.0] = 1.0
@@ -1875,8 +1869,8 @@ class LAND_module:
         else:
             print('year-round grazing of grassland production system '+str(livestock_name))
             animal_file_name = CONFIG_animal_file_dict[livestock_name]
-            livestockNfactords = open_ds(infile_path+animal_data_path+CONFIG_livestockNfactorfile)
-            livestockds = open_ds(infile_path+animal_data_path+animal_file_name)
+            livestockNfactords = open_static(infile_path+animal_data_path+CONFIG_livestockNfactorfile)
+            livestockds = open_static(infile_path+animal_data_path+animal_file_name)
             ## lvl idx 0 is the [Grassland] production system; see config.py
             yearly_factor = livestockNfactords.yearly_factor.sel(year=sim_year)
             excretN_info = livestockds['Excreted_N'][0][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]

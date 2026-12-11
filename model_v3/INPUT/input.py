@@ -67,3 +67,66 @@ soilsandfile = 'topsoil_sand.nc'
 soilsiltfile = 'topsoil_silt.nc'
 soilorgCfile = 'topsoil_OC.nc'
 soilbdfile = 'topsoil_BD.nc'
+
+##################################
+## one input layer (v1.1)
+##################################
+from functools import lru_cache as _lru_cache
+
+## static input files (soil, crop calendars, land use, ...) are read from disk once per run;
+## every call returns an independent copy, so callers can change it freely
+@_lru_cache(maxsize=None)
+def _read_static(filename):
+    return open_ds(filename)
+
+def open_static(filename):
+    return _read_static(filename).copy(deep=True)
+
+## day of the simulated year for a day index of a multi-year run (the met data cover one year)
+def day_of_year(dayidx):
+    if dayidx >= Days:
+        dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
+    return dayidx
+
+## hourly met inputs: MetReader(plat1,plat2).hourly(name,dayidx) gives the 24 hourly values of a day
+## for the rows plat1:plat2 (all rows if not given), as read from the hourly met files
+class MetReader:
+    FIELDS = {
+        "t2m": (temp_file, "t2m"),                  ## 2m air temperature (K)
+        "rhum2m": (rhum_file, "rhum2m"),            ## relative humidity (%)
+        "wind10m": (wind_file, "wind10m"),          ## 10m wind speed (m/s)
+        "evabs": (evap_file, "evabs"),              ## evaporation from bare soil (m per hour)
+        "stl1": (groundtemp_filelvl1, "stl1"),      ## soil temperature, 0-7 cm (K)
+        "stl2": (groundtemp_filelvl2, "stl2"),      ## soil temperature, 7-28 cm (K)
+        "swvl1": (soilmoist_filelvl1, "swvl1"),     ## soil moisture, 0-7 cm (m3/m3)
+        "swvl2": (soilmoist_filelvl2, "swvl2"),     ## soil moisture, 7-28 cm (m3/m3)
+        "tcrw": (rain_file, "tcrw"),                ## rain water (kg/m2)
+        "sro": (runoff_file, "sro"),                ## surface runoff (m per hour)
+        "ssro": (subrunoff_file, "ssro"),           ## sub-surface runoff (m per hour)
+        "RAM1": (ratm_file, "RAM1"),                ## aerodynamic resistance (s/m)
+        "RB1": (ratm_file, "RB1"),                  ## boundary layer resistance (s/m)
+    }
+
+    def __init__(self,plat1=None,plat2=None):
+        self.plat1 = plat1
+        self.plat2 = plat2
+
+    def hourly(self,name,dayidx):
+        hhidx = day_of_year(dayidx)*24
+        ds, var = self.FIELDS[name]
+        if self.plat1 is None and self.plat2 is None:
+            return ds[var][hhidx:hhidx+24]
+        return ds[var][hhidx:hhidx+24,self.plat1:self.plat2,:]
+
+## 10-day running mean of the daily minimum 2m air temperature (K), all rows; the first 10 days
+## (NaN after the rolling mean) are interpolated between the last day and day 10
+@_lru_cache(maxsize=None)
+def _tempmin10d_running():
+    tempmin = temp_file.t2m.resample(time="D").min()
+    tempmin10d = tempmin.rolling(time=10).mean().values
+    for dd in np.arange(0,10):
+        tempmin10d[dd] = tempmin10d[-1] + dd*(tempmin10d[10] - tempmin10d[-1])/10
+    return tempmin10d
+
+def tempmin10d_running():
+    return np.copy(_tempmin10d_running())
