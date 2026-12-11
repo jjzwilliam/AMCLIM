@@ -673,10 +673,10 @@ class LAND_module:
         ## output crop fert info
         if ncfile_o is True:
             ## define output dims
-            nlat = int(180.0/CONFIG_dlat)
-            nlon = int(360.0/CONFIG_dlon)
-            lats = 90 - 0.5*np.arange(nlat)
-            lons = -180 + 0.5*np.arange(nlon)
+            nlat = CONFIG_lats
+            nlon = CONFIG_lons
+            lats = CONFIG_lat_north - CONFIG_dlat*np.arange(nlat)
+            lons = CONFIG_lon_west + CONFIG_dlon*np.arange(nlon)
 
             outds = xr.Dataset(
                 data_vars=dict(

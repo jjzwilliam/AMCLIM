@@ -1,6 +1,9 @@
 input_files/
 outputs/
 *test*.py
+## keep the regression-test scripts (v1.1 Phase 0)
+!model_v3/tests/*.py
+!model_v3/tools/*.py
 *jobscript*
 *.ipynb
 *.err
