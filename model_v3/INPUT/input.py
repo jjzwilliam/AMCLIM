@@ -30,33 +30,18 @@ soil_data_path ='soil_data/'
 ##  10) surface runoff (m; accumulated) ,
 ##  11) subsurface runoff (m; accumulated), 
 ##  12) aerogynamic and boundary layer resistance (s/m)
-if CONFIG_machine == "STREAM":
-    met_data_path = 'met_data/met_data/'
-    temp_file = xr.open_dataset(infile_path+met_data_path+'ERA5-temp2m-'+str(sim_year)+'d-05.nc')
-    rhum_file = xr.open_dataset(infile_path+met_data_path+'AgERA5-rhum2m-'+str(sim_year)+'d-05.nc')
-    wind_file = xr.open_dataset(infile_path+met_data_path+'AgERA5-wind10m-'+str(sim_year)+'d-05.nc')
-    evap_file = xr.open_dataset(infile_path+met_data_path+'ERA5-evapfromsoil-'+str(sim_year)+'d-05.nc')
-    groundtemp_filelvl1 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl1temp-'+str(sim_year)+'d-05.nc')
-    groundtemp_filelvl2 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl2temp-'+str(sim_year)+'d-05.nc')
-    soilmoist_filelvl1 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl1moist-'+str(sim_year)+'d-05.nc')
-    soilmoist_filelvl2 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl2moist-'+str(sim_year)+'d-05.nc')
-    rain_file = xr.open_dataset(infile_path+met_data_path+'ERA5-totalcolumn_rainwater-'+str(sim_year)+'d-05.nc')
-    runoff_file = xr.open_dataset(infile_path+met_data_path+'ERA5-srfrunoff-'+str(sim_year)+'d-05.nc')
-    subrunoff_file = xr.open_dataset(infile_path+met_data_path+'ERA5-subrunoff-'+str(sim_year)+'d-05.nc')
-    ratm_file = xr.open_dataset(infile_path+met_data_path+'I2000clm50_RAM_output.clm2.h1.00'+str(sim_year-2000)+'-01-01-00000-05.nc')
-else:
-    temp_file = xr.open_dataset(infile_path+met_data_path+'ERA5-temp2m-'+str(sim_year)+'h-05.nc')
-    rhum_file = xr.open_dataset(infile_path+met_data_path+'ERA5-rhum2m-'+str(sim_year)+'h-05.nc')
-    wind_file = xr.open_dataset(infile_path+met_data_path+'ERA5-wind10m-'+str(sim_year)+'h-05.nc')
-    evap_file = xr.open_dataset(infile_path+met_data_path+'ERA5-evapfromsoil-'+str(sim_year)+'h-05.nc')
-    groundtemp_filelvl1 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl1temp-'+str(sim_year)+'h-05.nc')
-    groundtemp_filelvl2 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl2temp-'+str(sim_year)+'h-05.nc')
-    soilmoist_filelvl1 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl1moist-'+str(sim_year)+'h-05.nc')
-    soilmoist_filelvl2 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl2moist-'+str(sim_year)+'h-05.nc')
-    rain_file = xr.open_dataset(infile_path+met_data_path+'ERA5-totalcolumn_rainwater-'+str(sim_year)+'h-05.nc')
-    runoff_file = xr.open_dataset(infile_path+met_data_path+'ERA5-surfrunoff-'+str(sim_year)+'h-05.nc')
-    subrunoff_file = xr.open_dataset(infile_path+met_data_path+'ERA5-subrunoff-'+str(sim_year)+'h-05.nc')
-    ratm_file = xr.open_dataset(infile_path+met_data_path+'I2000clm50-RATM-'+str(sim_year)+'h-05.nc')
+temp_file = xr.open_dataset(infile_path+met_data_path+'ERA5-temp2m-'+str(sim_year)+'h-05.nc')
+rhum_file = xr.open_dataset(infile_path+met_data_path+'ERA5-rhum2m-'+str(sim_year)+'h-05.nc')
+wind_file = xr.open_dataset(infile_path+met_data_path+'ERA5-wind10m-'+str(sim_year)+'h-05.nc')
+evap_file = xr.open_dataset(infile_path+met_data_path+'ERA5-evapfromsoil-'+str(sim_year)+'h-05.nc')
+groundtemp_filelvl1 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl1temp-'+str(sim_year)+'h-05.nc')
+groundtemp_filelvl2 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl2temp-'+str(sim_year)+'h-05.nc')
+soilmoist_filelvl1 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl1moist-'+str(sim_year)+'h-05.nc')
+soilmoist_filelvl2 = xr.open_dataset(infile_path+met_data_path+'ERA5-soillvl2moist-'+str(sim_year)+'h-05.nc')
+rain_file = xr.open_dataset(infile_path+met_data_path+'ERA5-totalcolumn_rainwater-'+str(sim_year)+'h-05.nc')
+runoff_file = xr.open_dataset(infile_path+met_data_path+'ERA5-surfrunoff-'+str(sim_year)+'h-05.nc')
+subrunoff_file = xr.open_dataset(infile_path+met_data_path+'ERA5-subrunoff-'+str(sim_year)+'h-05.nc')
+ratm_file = xr.open_dataset(infile_path+met_data_path+'I2000clm50-RATM-'+str(sim_year)+'h-05.nc')
 
 #################################
 ## crop and fertilizer data

@@ -49,13 +49,10 @@ f_DM_liquid = 0.05
 ## litter resistance: ~0.06 d/m
 rlitter = 5200
 ## assuming the soil interface (source layer) of 4mm
-# z_soil = 0.004
 z_soil = 0.02  ## test 2cm
 ## distance to deeper soil; 2cm 
-# d_deepsoil = 0.02
 d_deepsoil = 0.025  ## test 2.5cm
 ## assuming infiltration of manure water to the soil is 10mm/day (1cm/day; 10 000 g/m^2/day) ref: Vira et al.,2020 GMD (2x d0)
-# dailymaxinfil = 0.01
 dailymaxinfil = 0.003 ## test: 3mm /day
 ## assuming the water holding capacity of manure is 3.0 g water/ g manure
 absorb_factor = 3.0
@@ -251,7 +248,6 @@ class MMS_module:
         ## NH3 concentration in the bulk manure
         self.NH3_gas_bulk = np.zeros(array_shape)
         ## surface NH3 concentrtion at equilirium (in ug)
-        # self.NH3_gas_ug = np.zeros(array_shape)
         ## emission potential
         self.modelled_emiss = np.zeros(array_shape)
         ## final emission
@@ -321,12 +317,6 @@ class MMS_module:
                             self.avail_N_added+self.resist_N_added+self.unavail_N_added,axis=0)
 
         ## manure N to land spreading from MMS
-        # self.manure_to_land = np.zeros(outarray_shape)
-        # self.avail_N_to_land = np.zeros(outarray_shape)
-        # self.resist_N_to_land = np.zeros(outarray_shape)
-        # self.unavail_N_to_land = np.zeros(outarray_shape)
-        # self.TAN_to_land = np.zeros(outarray_shape)
-        # self.water_to_land = np.zeros(outarray_shape) 
 
         if phase == "solid":
             ## TAN concentration at surface (compensation point)
@@ -403,16 +393,11 @@ class MMS_module:
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
         
-        if CONFIG_machine == "STREAM":
-            temp_data = temp_file.t2m[dayidx] - 273.15
-            rhum_data = rhum_file.Relative_Humidity_2m_06h[dayidx]
-            wind_data = wind_file.Wind_Speed_10m_Mean[dayidx]
-        else:
-            hhidx = dayidx*24
-            temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
-            rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
-            wind_data = wind_file.wind10m[hhidx:hhidx+24]
-        
+        hhidx = dayidx*24
+        temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
+        rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
+        wind_data = wind_file.wind10m[hhidx:hhidx+24]
+
         if mms_type == 'MMS_cover':
             mms_type = 'MMS_indoor'
         if mms_type == 'MMS_lagoon':
@@ -429,10 +414,6 @@ class MMS_module:
             self.u_sim = xr_to_np(self.u_sim)
             u2m= wind_profile(uref=self.u_sim,height_ref=10,height_out=2,zo=zo_barn)
 
-            # self.evap_sim = water_evap_a(temp=self.T_sim,rhum=self.RH_sim,u=u2m,zo=zo_barn)
-            # self.R_star = resistance_water_air(temp=self.T_sim,rhum=self.RH_sim,evap_flux=self.evap_sim)
-            # ## convert evap from m/s to g/m2/day
-            # self.evap_sim = self.evap_sim*1e6*timestep*3600
 
             if mms_phase == "liquid":
                 ## daily evaporation; aerodynamic method; (m/s)
@@ -440,14 +421,11 @@ class MMS_module:
                 self.evap_sim = water_evap_a(temp=self.T_sim,rhum=self.RH_sim,u=u2m,zo=zo_barn)
                 ## convert evap from m/s to g/m2/day
                 self.evap_sim = self.evap_sim*1e6*timestep*3600
-                # print('MMS ENV: mms barn (liquid)')
             elif mms_phase == "solid":
-                # self.evap_sim = self.evap_sim*1e6*timestep*3600
                 self.evap_sim = water_evap_a(temp=self.T_sim,rhum=self.RH_sim,u=u2m,zo=zo_barn)
                 ## convert evap from m/s to g/m2/day
                 f_evap_correct = 1.0
                 self.evap_sim = self.evap_sim*1e6*timestep*3600*f_evap_correct
-                # print('MMS ENV: mms barn (solid)')
 
         elif mms_type == "MMS_open":
             evap_data = evap_file.evabs[dayidx]*(-1e6)
@@ -469,7 +447,6 @@ class MMS_module:
                 self.rainfall[1:] = rain_data/24
                 self.R_atm[1:] = ram1_data+rb1_data
             self.met_input_interp(template=self.animal_file['Excreted_N'][self.lvl_idx])
-            # print('MMS ENV: mms open env')
         return
     
     ## Simulation: Cat A.2 and B.2 manure stored as liquid
@@ -505,7 +482,6 @@ class MMS_module:
             ## daily input from housing
             if mms_cat == "MMS_indoor":
                 self.daily_init(dayidx=dd,mms_info="mms_indoor_liquid")
-                # self.u_sim = np.minimum(self.u_sim,0.2)
             elif mms_cat == "MMS_open":
                 self.daily_init(dayidx=dd,mms_info="mms_indoor_liquid")
             elif mms_cat == "MMS_cover":
@@ -636,7 +612,6 @@ class MMS_module:
         elif mms_cat == "MMS_open":
             if N_frominsitu is True:
                 f_MMSarea = 1.0
-                # MMS_area["mms_open_solid_area"] = self.housingarea*f_MMSarea*MMS_area_factor["mms_open_solid"]
                 MMS_area["mms_open_solid_area"] = self.housingarea
                 self.mmsarea = MMS_area["mms_open_solid_area"]
             else:
@@ -654,7 +629,6 @@ class MMS_module:
             ## daily input from housing
             if mms_cat == "MMS_indoor":
                 self.daily_init(dayidx=dd,mms_info="mms_indoor_solid",insitu_Ninit=N_frominsitu)
-                # self.u_sim = np.minimum(self.u_sim,0.2)
             elif mms_cat == "MMS_open":
                 self.daily_init(dayidx=dd,mms_info="mms_indoor_solid",insitu_Ninit=N_frominsitu)
             
@@ -723,10 +697,6 @@ class MMS_module:
                     ##        tortuosity dependence for aqueous diffusion is not considered here
                     ## layer thickness of manure (DM+water) in meter: z = Vmanure
                     z_total = vtotal
-                    # self.R_manurel[hh+1] = diff_resistance(distance=z_topmanure/2,phase='aqueous',theta_sat=manure_porosity,
-                    #                                         theta=manurewc,temp=self.T_sim[hh+1])
-                    # self.R_manureg[hh+1] = diff_resistance(distance=z_topmanure/2,phase='gaseous',theta_sat=manure_porosity,
-                    #                                         theta=manurewc,temp=self.T_sim[hh+1])
                     diff_dis = np.minimum(z_total/2,z_topmanure/2)
                     Rmanure = diff_dis/diffusivity_NH4(temp=self.T_sim[hh+1],phase='aqueous')
                     ## resistance
@@ -745,26 +715,16 @@ class MMS_module:
                     ## MTAN = Vmanure*(theta*[TAN(aq)]+(epsilon-theta)*NH3(g)+(1-epsilon)*[TAN(s)])
                     ## so, [TAN(aq)] = MTAN/Vmanure * (1/(theta+KNH3*(epsilon-theta)+Kd*(1-epsilon)))
                     KNH3 = NH3_par_coeff(temp=self.T_sim[hh+1],cncH=self.cc_H)
-                    # self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(z_total*(manurewc+KNH3*(manure_porosity-manurewc)+\
-                    #     (1-manure_porosity)*Kd))
-                    # self.TAN_amount[hh+1] = TAN_concentration(mtan=self.TAN_pool[hh+1],zlayer=z_total,
-                    #                                     theta_sat=manure_porosity,theta=manurewc,knh3=KNH3,kd=Kd_manure)
-                    # self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(self.Total_water_pool[hh+1]+self.manure_pool[hh+1])
                     self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(self.Total_water_pool[hh+1]+self.manure_pool[hh+1]*Kd_manure/(manure_PD/1e3))
                     self.TAN_amount[hh+1] = np.nan_to_num(self.TAN_amount[hh+1],posinf=0.0,neginf=0.0)
                     self.TAN_amount[hh+1] = self.TAN_amount[hh+1] * 1e6
                     ## NH3 conc in the bulk manure
                     self.NH3_gas_bulk[hh+1] = KNH3 * self.TAN_amount[hh+1]
                     ## NH3 conc is 0 when manure water content equals to porosity
-                    # self.NH3_gas_bulk[hh+1][manurewc==manure_porosity] = 0.0
                     correction_gas = np.nan_to_num((manure_porosity-manurewc)/(manure_porosity-manurewc),posinf=0.0,neginf=0.0)
                     self.NH3_gas_bulk[hh+1] = self.NH3_gas_bulk[hh+1] * correction_gas
 
                     ## TAN conc at the surface (g/m3)
-                    # self.TAN_surf_amount[hh+1] = (self.TAN_amount[hh+1]*(1/self.R_manurel[hh+1]+KNH3/self.R_manureg[hh+1])/\
-                    #         (KNH3*(1/self.R_star[hh+1]+1/self.R_manureg[hh+1])+1/self.R_manurel[hh+1]))
-                    # self.TAN_surf_amount[hh+1] = surf_TAN_cnc(tan_cnc=self.TAN_amount[hh+1],rliq=self.R_manurel[hh+1],
-                    #                                         rgas=self.R_manureg[hh+1],knh3=KNH3,ratm=self.R_star[hh+1],qrunoff=0.0)
                     self.TAN_surf_amount[hh+1] = (self.TAN_amount[hh+1]/Rmanure)/(KNH3/self.R_star[hh+1]+1/Rmanure)
                     
                     ## Gaseous NH3 at the surface
@@ -779,9 +739,6 @@ class MMS_module:
                     fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
                                             temp=self.T_sim[hh+1],cncH=self.cc_H,kd=Kd_manure)
                     ## nirification TAN in the bulk manure; 
-                    # nitrif_idx = TAN_nitrif(tan_pool=self.TAN_pool[hh+1]*(1-f_manure_anoxic),temp=self.T_sim[hh+1],
-                    #                         theta=manurewc,theta_sat=manure_porosity,pH=self.pH,
-                    #                         fert_type='manure',frac_nh4=fNH4)*timestep*3600
                     nitrif_idx = (self.TAN_pool[hh+1]*fNH4)*nitrification_rate_manure(manure_temp=self.T_sim[hh+1],
                                                                         WFPS=manure_WFPS,pH=self.pH)*timestep*3600
                     ## fluxes from the bulk manure to the soil interface
@@ -812,26 +769,17 @@ class MMS_module:
                     maxwater = self.manure_pool[hh+1] * absorb_factor
                     stdwater = self.manure_pool[hh+1]/(self.DM_content/100) - self.manure_pool[hh+1]
                     self.Total_water_pool[hh+1] = self.Total_water_pool[hh+1] + self.water[hh+1] 
-                    # water_idx = self.Total_water_pool[hh+1] - maxwater
-                    # self.Total_water_pool[hh+1][water_idx>0] = maxwater[water_idx>0]
                     self.Total_water_pool[hh+1] = np.minimum(self.Total_water_pool[hh+1],maxwater)
                     self.Total_water_pool[hh+1] = self.Total_water_pool[hh+1] + self.rainfall[hh+1] - self.evap_sim[hh+1]
-                    # water_idx = self.Total_water_pool[hh+1] - maxwater
-                    # self.rain_avail_washoff[hh+1][water_idx>0] = water_idx[water_idx>0]/(timestep*3600)
                     self.rain_avail_washoff[hh+1] = (self.Total_water_pool[hh+1] - maxwater)/(timestep*3600)
                     self.rain_avail_washoff[hh+1] = np.maximum(self.rain_avail_washoff[hh+1],0)
-                    # self.Total_water_pool[hh+1][water_idx>0] = maxwater[water_idx>0] 
-                    # water_idx = self.Total_water_pool[hh+1] - stdwater
-                    # self.Total_water_pool[hh+1][water_idx<0] = stdwater[water_idx<0]
                     self.Total_water_pool[hh+1] = self.Total_water_pool[hh+1] * (1 - 1/MMSopen_spanday)
                     self.Total_water_pool[hh+1] = np.maximum(self.Total_water_pool[hh+1],stdwater)
                     
                     ## water content of the manure
                     vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool[hh+1],
                                                             watermass=self.Total_water_pool[hh+1])
-                    # manurewc[manurewc>manure_porosity] = manure_porosity
                     manurewc = np.minimum(manurewc,manure_porosity)
-                    # manure_WFPS[manure_WFPS>1.0] = 1.0
                     manure_WFPS = np.minimum(manure_WFPS,1.0)
                     ## manure resistance
                     ## manure resistance is determined by: R = z/(2*tor_manure*D); 
@@ -839,13 +787,7 @@ class MMS_module:
                     ##        tortuosity dependence for aqueous diffusion is not considered here
                     ## layer thickness of manure (DM+water) in meter: z = Vmanure
                     z_total = vtotal
-                    # print(dd,hh+1,"manure wc", manurewc[192,386])
-                    # print(dd,hh+1,"z total", z_total[192,386])
                     
-                    # self.R_manurel[hh+1] = diff_resistance(distance=z_topmanure/2,phase='aqueous',theta_sat=manure_porosity,
-                    #                                         theta=manurewc,temp=self.T_sim[hh+1])
-                    # self.R_manureg[hh+1] = diff_resistance(distance=z_topmanure/2,phase='gaseous',theta_sat=manure_porosity,
-                    #                                         theta=manurewc,temp=self.T_sim[hh+1])
                     diff_dis = np.minimum(z_total/2,z_topmanure/2)
                     Rmanure = diff_dis/diffusivity_NH4(temp=self.T_sim[hh+1],phase='aqueous')
 
@@ -861,16 +803,10 @@ class MMS_module:
 
                     urea_amount = N_concentration(mN=self.urea_pool[hh+1],zlayer=z_total,theta=manurewc)
                     ureasurfamount = surf_Ncnc(N_cnc=urea_amount,rliq=self.R_manurel[hh+1],qrunoff=self.rain_avail_washoff[hh+1])
-                    # ureasurfamount[np.isnan(ureasurfamount)] = 0.0
                     ureasurfamount = np.nan_to_num(ureasurfamount,posinf=0.0,neginf=0.0)
-                    # self.ureawashoff[hh+1] = ureasurfamount*self.rain_avail_washoff[hh+1]*timestep*3600
                     self.ureawashoff[hh+1] = surf_runoff(N_surfcnc=ureasurfamount,
                                                         qrunoff=self.rain_avail_washoff[hh+1])*timestep*3600
-                    # washoff_idx = self.urea_pool[hh+1] - self.ureawashoff[hh+1]                                  
-                    # self.ureawashoff[hh+1][washoff_idx<0] = self.urea_pool[hh+1][washoff_idx<0]
                     self.ureawashoff[hh+1] = np.minimum(self.ureawashoff[hh+1],self.urea_pool[hh+1])
-                    # print(dd,hh+1,"urea conc", urea_amount[192,386])
-                    # print(dd,hh+1,"urea surf conc", ureasurfamount[192,386])
 
                     ## update manure pool: subtracting washoff
                     self.manure_pool[hh+1] = self.manure_pool[hh+1] - self.manure_washoff[hh+1]
@@ -902,28 +838,19 @@ class MMS_module:
                     ## MTAN = Vmanure*(theta*[TAN(aq)]+(epsilon-theta)*NH3(g)+(1-epsilon)*[TAN(s)])
                     ## so, [TAN(aq)] = MTAN/Vmanure * (1/(theta+KNH3*(epsilon-theta)+Kd*(1-epsilon)))
                     KNH3 = NH3_par_coeff(temp=self.T_sim[hh+1],cncH=self.cc_H)
-                    # self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(z_total*(manurewc+KNH3*(manure_porosity-manurewc)+\
-                    #     (1-manure_porosity)*Kd))
-                    # self.TAN_amount[hh+1] = TAN_concentration(mtan=self.TAN_pool[hh+1],zlayer=z_total,
-                    #                                     theta_sat=manure_porosity,theta=manurewc,knh3=KNH3,kd=Kd_manure)
-                    # self.TAN_amount[hh+1][self.Total_water_pool[hh+1]==0] = 0
                     self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(self.Total_water_pool[hh+1]+self.manure_pool[hh+1]*Kd_manure/(manure_PD/1e3))
                     self.TAN_amount[hh+1] = np.nan_to_num(self.TAN_amount[hh+1],posinf=0.0,neginf=0.0)
                     self.TAN_amount[hh+1] = self.TAN_amount[hh+1] * 1e6
                     ## NH3 conc in the bulk manure
                     self.NH3_gas_bulk[hh+1] = KNH3 * self.TAN_amount[hh+1]
                     ## NH3 conc is 0 when manure water content equals to porosity
-                    # self.NH3_gas_bulk[hh+1][manurewc==manure_porosity] = 0.0
                     correction_gas = np.nan_to_num((manure_porosity-manurewc)/(manure_porosity-manurewc),posinf=0.0,neginf=0.0)
                     self.NH3_gas_bulk[hh+1] = self.NH3_gas_bulk[hh+1] * correction_gas
 
                     ## TAN conc at the surface (solved); atmospheric NH3 is ignored
-                    # self.TAN_surf_amount[hh+1] = (self.TAN_amount[hh+1]*(1/self.R_manurel[hh+1]+KNH3/self.R_manureg[hh+1])/\
-                    #         (self.rain_avail_washoff[hh+1]+KNH3*(1/self.R_star[hh+1]+1/self.R_manureg[hh+1])+1/self.R_manurel[hh+1]))
                     self.TAN_surf_amount[hh+1] = surf_TAN_cnc(tan_cnc=self.TAN_amount[hh+1],rliq=Rmanure,
                                                             rgas=np.inf,knh3=KNH3,ratm=self.R_atm[hh+1],
                                                             qrunoff=self.rain_avail_washoff[hh+1])
-                    # self.TAN_surf_amount[hh+1] = self.TAN_amount[hh+1]
                     ## Gaseous NH3 at the surface
                     self.NH3_gas_surf[hh+1] = self.TAN_surf_amount[hh+1]*KNH3
 
@@ -938,12 +865,8 @@ class MMS_module:
                     fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
                                             temp=self.T_sim[hh+1],cncH=self.cc_H,kd=Kd_manure)
                     ## nirification TAN in the bulk manure; 
-                    # nitrif_idx = TAN_nitrif(tan_pool=self.TAN_pool[hh+1]*(1-f_manure_anoxic),temp=self.T_sim[hh+1],
-                    #                         theta=manurewc,theta_sat=manure_porosity,pH=self.pH,
-                    #                         fert_type='manure',frac_nh4=fNH4)*timestep*3600
                     nitrif_idx = (self.TAN_pool[hh+1]*fNH4)*nitrification_rate_manure(manure_temp=self.T_sim[hh+1],
                                                                         WFPS=manure_WFPS,pH=self.pH)*timestep*3600
-                    # print(dd,hh+1,"NH3 flux idx", emiss_idx[192,386])
 
                     ## fluxes from the bulk manure to the soil interface
                     ## if TAN pool > sum of all losses, then each loss equals to its corresponding maximum value
@@ -954,7 +877,6 @@ class MMS_module:
                     self.TANwashoff[hh+1] = runoff_idx
                     self.TANnitrif_manure[hh+1] = nitrif_idx
 
-                    # print(dd,hh+1,"NH3 flux", self.NH3flux[hh+1,192,386])
 
                     ## update TAN pool
                     self.TAN_pool[hh+1] = self.TAN_pool[hh+1] - self.NH3flux[hh+1] - self.TANwashoff[hh+1] - self.TANnitrif_manure[hh+1]
@@ -998,27 +920,6 @@ class MMS_module:
                 self.NH3flux[hh+1] = self.modelled_emiss[hh+1]
             self.daily_output(dayidx=dd,mms_info="mms_open_lagoon")
         return
-
-    # ## Simulation: Cat C.I solid manure being thermally dried
-    # def MMS_thermal_sim(self,start_day_idx,end_day_idx):
-    #     print('current simulation is for: MMS thermal (solid), '+\
-    #                             str(self.livestock)+', '+str(self.production_system))
-        
-    #     f_MMSarea = self.f_MMS_preserve_solid/self.f_MMS
-    #     MMS_area["mms_thermal_solid_area"] = self.housingarea*(1.0-self.f_loss-self.f_sold)*f_MMSarea*MMS_area_factor["mms_indoor_solid"]
-    #     self.mmsarea = MMS_area["mms_thermal_solid_area"]
-
-    #     if self.livestock.lower()=="poultry":
-    #         print("Simulation for poultry.")
-
-    #     for dd in np.arange(start_day_idx,end_day_idx):
-    #         self.daily_init(dayidx=dd,mms_info="mms_thermal_solid")
-    #         self.TAN_pool[-1] = self.TAN_pool[0] + self.TAN_added[dd]
-    #         self.urea_pool[-1] = self.urea_pool[0] + self.urea_added[dd]
-    #         self.UA_pool[-1] = self.UA_pool[0] + self.UA_added[dd]
-    #         self.avail_N_pool[-1] = self.avail_N_pool[0] + self.avail_N_added[dd]
-    #         self.resist_N_pool[-1] = self.resist_N_pool[0] + self.resist_N_added[dd]
-    #         self.unavail_N_pool[-1] = self.unavail_N_pool[0] + self.unavail_N_added[dd]
 
 
     def daily_init(self,dayidx,mms_info,insitu_Ninit=False):
@@ -1171,6 +1072,7 @@ class MMS_module:
                     lat=(["lat"], lats),
                             ),
                 attrs=dict(
+                    model_version=AMCLIM_VERSION,
                     description="AMCLIM-MMS: NH3 emissions from "+\
                             self.production_system+" "+self.livestock+" "+mms_cat+" "+phase+" in " +str(sim_year),
                     info = self.production_system+" "+self.livestock+" "+mms_cat+" "+phase,
@@ -1211,6 +1113,7 @@ class MMS_module:
                         lat=(["lat"], lats),
                                 ),
                     attrs=dict(
+                        model_version=AMCLIM_VERSION,
                         description="AMCLIM-MMS: NH3 emissions from "+\
                                 self.production_system+" "+self.livestock+" "+mms_cat+" "+phase+" in " +str(sim_year),
                         info = self.production_system+" "+self.livestock+" "+mms_cat+" "+phase,
@@ -1243,6 +1146,7 @@ class MMS_module:
                         lat=(["lat"], lats),
                                 ),
                     attrs=dict(
+                        model_version=AMCLIM_VERSION,
                         description="AMCLIM-MMS: NH3 emissions from "+\
                                 self.production_system+" "+self.livestock+" "+mms_cat+" "+phase+" in " +str(sim_year),
                         info = self.production_system+" "+self.livestock+" "+mms_cat+" "+phase,
@@ -1294,6 +1198,7 @@ class MMS_module:
                     lat=(["lat"], lats),
                             ),
                 attrs=dict(
+                    model_version=AMCLIM_VERSION,
                     description="AMCLIM-MMS: manure application to land in spring and winter season "+\
                             self.production_system+" "+self.livestock+" "+mms_cat+" "+phase+" in " +str(sim_year),
                     info = self.production_system+" "+self.livestock+" "+mms_cat+" "+phase,
@@ -1354,6 +1259,7 @@ class MMS_module:
                     lat=(["lat"], lats),
                             ),
                 attrs=dict(
+                    model_version=AMCLIM_VERSION,
                     description="AMCLIM-MMS: N pathways to each MMS of "+\
                             self.production_system+" "+self.livestock+" in " +str(sim_year),
                     info = self.production_system+" "+self.livestock,

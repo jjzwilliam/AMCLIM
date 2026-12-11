@@ -13,6 +13,11 @@ import INPUT.input as INPUT
 import CONFIG.config as CONFIG
 import MODULES.LAND as LAND
 
+## grid and calendar sizes from CONFIG
+ND = CONFIG.Days
+NLAT = CONFIG.CONFIG_lats
+NLON = CONFIG.CONFIG_lons
+
 
 comm = MPI.COMM_WORLD
 size = comm.Get_size()
@@ -43,7 +48,6 @@ print(livestock,prodsyst)
 
 startday = 0
 endday = CONFIG.Days*2
-# methods = ['broadcasting-surf','incorporating-disk','deep injection']
 methods = ['broadcasting-surf']
 
 techs = {
@@ -75,13 +79,9 @@ elif livestock == "BUFFALO_DAIRY":
 
 sim = 'base'
 
-#sens_vars = ['temp','sw','srf','sub','Napp','ph']
-# sens_vars = ['temp']
-#sens_tests=['+','-']
-# sens_tests=['+']
 
-band = int(360/size)
-arr = (730,band,720)
+band = int(NLAT/size)
+arr = (2*ND,band,NLON)
 
 
 start = time.time()
@@ -91,8 +91,6 @@ comm.Barrier()
 
 for mmsphase in ["liquid","solid"]:
     for mmscat in mmscats[mmsphase]:
-# for mmsphase in ["liquid"]:
-#     for mmscat in ["MMS_indoor"]:
         for method_used in methods:
             print("=======================================================")
             manurefertapp_sim = LAND.LAND_module(prank=rank,psize=band,
@@ -102,7 +100,7 @@ for mmsphase in ["liquid","solid"]:
     TAN_added=np.zeros(arr),NO3_added=np.zeros(arr),water_added=np.zeros(arr),
     pH_value=LAND.pH_info[livestock])
             manurefertapp_sim.main(techs[method_used],None,None,
-                        startday,730,manure_types[mmsphase],
+                        startday,2*ND,manure_types[mmsphase],
                         livestock,prodsyst,
                         mmscat,mmsphase,
                         sim_type='base',
@@ -115,7 +113,7 @@ for mmsphase in ["liquid","solid"]:
 
             comm.Barrier()
 
-            newshape = int(365*720)
+            newshape = int(ND*NLON)
             sendNH3flux = np.transpose(manurefertapp_sim.o_NH3flux,(1,0,2)).reshape((band,newshape))
             sendwashoff = np.transpose(manurefertapp_sim.o_washoff,(1,0,2)).reshape((band,newshape))
             sendnitrif = np.transpose(manurefertapp_sim.o_nitrif,(1,0,2)).reshape((band,newshape))
@@ -141,17 +139,17 @@ for mmsphase in ["liquid","solid"]:
             NO3diff = None
 
             if rank == 0:
-                NH3flux = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                Nwashoff = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                TANnitrif = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                NH4leaching = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                TANdiff = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                NH3diff = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                Ammuptake = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                Nituptake = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                NO3washoff = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                NO3leaching = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-                NO3diff = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
+                NH3flux = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                Nwashoff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                TANnitrif = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                NH4leaching = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                TANdiff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                NH3diff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                Ammuptake = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                Nituptake = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                NO3washoff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                NO3leaching = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+                NO3diff = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
 
             comm.Barrier()
 
@@ -182,27 +180,27 @@ for mmsphase in ["liquid","solid"]:
             comm.Barrier()
 
             if rank == 0:
-                nlat = int(180.0/CONFIG.CONFIG_dlat)
-                nlon = int(360.0/CONFIG.CONFIG_dlon)
+                nlat = NLAT
+                nlon = NLON
                 ntime = CONFIG.Days
-                lats = 90 - 0.5*np.arange(nlat)
-                lons = -180 + 0.5*np.arange(nlon)
+                lats = CONFIG.CONFIG_lat_north - CONFIG.CONFIG_dlat*np.arange(nlat)
+                lons = CONFIG.CONFIG_lon_west + CONFIG.CONFIG_dlon*np.arange(nlon)
                 yearidx = str(CONFIG.sim_year)+'-01-01'
                 times = pd.date_range(yearidx,periods=ntime)
 
                 outds = xr.Dataset(
                     data_vars=dict(
-                        NH3emiss=(['time','lat','lon'],np.transpose(NH3flux.reshape((360,365,720)),(1,0,2))),
-                        TANwashoff=(['time','lat','lon'],np.transpose(Nwashoff.reshape((360,365,720)),(1,0,2))),
-                        TANleaching=(['time','lat','lon'],np.transpose(NH4leaching.reshape((360,365,720)),(1,0,2))),
-                        TANdiffaq=(['time','lat','lon'],np.transpose(TANdiff.reshape((360,365,720)),(1,0,2))),
-                        NH3diffgas=(['time','lat','lon'],np.transpose(NH3diff.reshape((360,365,720)),(1,0,2))),
-                        NH4nitrif=(['time','lat','lon'],np.transpose(TANnitrif.reshape((360,365,720)),(1,0,2))),
-                        NH4uptake=(['time','lat','lon'],np.transpose(Ammuptake.reshape((360,365,720)),(1,0,2))),
-                        NO3uptake=(['time','lat','lon'],np.transpose(Nituptake.reshape((360,365,720)),(1,0,2))),
-                        NO3washoff=(['time','lat','lon'],np.transpose(NO3washoff.reshape((360,365,720)),(1,0,2))),
-                        NO3leaching=(['time','lat','lon'],np.transpose(NO3leaching.reshape((360,365,720)),(1,0,2))),
-                        NO3diff=(['time','lat','lon'],np.transpose(NO3diff.reshape((360,365,720)),(1,0,2))),
+                        NH3emiss=(['time','lat','lon'],np.transpose(NH3flux.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        TANwashoff=(['time','lat','lon'],np.transpose(Nwashoff.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        TANleaching=(['time','lat','lon'],np.transpose(NH4leaching.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        TANdiffaq=(['time','lat','lon'],np.transpose(TANdiff.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NH3diffgas=(['time','lat','lon'],np.transpose(NH3diff.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NH4nitrif=(['time','lat','lon'],np.transpose(TANnitrif.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NH4uptake=(['time','lat','lon'],np.transpose(Ammuptake.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NO3uptake=(['time','lat','lon'],np.transpose(Nituptake.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NO3washoff=(['time','lat','lon'],np.transpose(NO3washoff.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NO3leaching=(['time','lat','lon'],np.transpose(NO3leaching.reshape((NLAT,ND,NLON)),(1,0,2))),
+                        NO3diff=(['time','lat','lon'],np.transpose(NO3diff.reshape((NLAT,ND,NLON)),(1,0,2))),
                                 ),
                     coords = dict(
                         time=(["time"], times),
@@ -210,6 +208,7 @@ for mmsphase in ["liquid","solid"]:
                         lat=(["lat"], lats),
                                 ),
                     attrs=dict(
+                        model_version=CONFIG.AMCLIM_VERSION,
                         description="AMCLIM-Land_manure_fert: \
                             N pathways of manure fertilizer application in " +str(CONFIG.sim_year),
                         units="gN per grid",

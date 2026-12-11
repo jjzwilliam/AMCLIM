@@ -30,14 +30,6 @@ crop_idx = {}
 ###################################
 ## LAND parameters
 ###################################
-# ## dry matter (DM) content of solid manure 
-# DM_content = solid_m_DM[livestock]
-# ## dry matter (DM) content of liquid manure is assumed to be 5%
-# f_DM_liquid = 0.1
-# ## maximum water content of manure
-# f_wcmax = 1 - (DM_content/100)/2
-# ## assuming the density of manure; 1t kg/m^3 or 1g/cm^3
-# manure_density = rho_m[livestock]
 ## thickness of the topsoil layer: 7cm; mid point 3.5cm
 z_topsoil = 0.07
 p_topsoil = 0.035
@@ -45,7 +37,6 @@ p_topsoil = 0.035
 z_2ndsoil = 0.21
 p_2ndsoil = 0.175
 ## assuming infiltration of manure water to the soil is 10mm/day (1cm/day; 10 000 g/m^2/day) ref: Vira et al.,2020 GMD (2x d0)
-# dailymaxinfil = 0.01
 dailymaxinfil = 0.003 ## test: 3mm /day
 ## assuming the water holding capacity of manure is 3.0 g water/ g manure
 absorb_factor = 3.0
@@ -54,7 +45,6 @@ f_washoff_nonN = 0.0005
 f_washoff_N = 0.001
 ## potential irrigation: 50 mm
 irrig_water = 50*1e3
-# irrig_water = 0.0
 ## days for seeds to germinate
 day_germinate = 7.0
 
@@ -94,7 +84,6 @@ class LAND_module:
         self.plat1 = prank*psize
         self.plat2 = (prank+1)*psize
 
-        print(self.plat1,self.plat2)
         
         ## array shape [lats,lons]
         field_shape = (psize,CONFIG_lons)
@@ -119,8 +108,6 @@ class LAND_module:
             ## min amount of water in manure (function of T, RH)
             ## equilibrium moisture content, water content cannot be lower than this threshold under "natural" processes,
             ## i.e., without drying processes
-            # self.manure_water = np.zeros(array_shape)
-            # self.manure_minwc = np.zeros(array_shape)
             ## input of UA from poultry HOUSING/MMS
             self.UA_added = UA_added
             self.UA = np.zeros(array_shape)
@@ -155,7 +142,6 @@ class LAND_module:
             self.water_added = water_added
             self.water = np.zeros(array_shape)
             ## total water pool of the system (soil water; manure water+soil water)
-            # self.Total_water_pool = np.zeros(array_shape)
             ## TAN pool of the surface slurry
             self.slurry_TAN_pool = np.zeros(array_shape)
             ## TAN concentration of the surface slurry
@@ -344,8 +330,6 @@ class LAND_module:
         self.o_NO3leaching = np.zeros(outarray_shape)
         self.o_NO3diff = np.zeros(outarray_shape)
 
-        
-        
 
         if grazing is True:
             self.pastarea = np.zeros(field_shape)
@@ -410,55 +394,32 @@ class LAND_module:
             self.o_soil_TAN = np.zeros(outarray_shape)
         
     def sim_env(self,dayidx):
-        # print('LAND ENV: open env')
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
         #### environmental conditions
-        if CONFIG_machine == "STREAM":
-            ## on STREAM, met data are daily average data
-            ## soil temperature; K to degC
-            self.soil_temp[0,1:] = groundtemp_filelvl1.stl1[dayidx,self.plat1:self.plat2,:] - 273.15
-            self.soil_temp[1,1:] = groundtemp_filelvl2.stl2[dayidx,self.plat1:self.plat2,:] - 273.15
-            ## soil moisture; m3/m3
-            self.soil_moist[0,1:] = soilmoist_filelvl1.swvl1[dayidx,self.plat1:self.plat2,:]
-            self.soil_moist[1,1:] = soilmoist_filelvl2.swvl2[dayidx,self.plat1:self.plat2,:]
-            ## relative humidity
-            self.rhum[1:] = rhum_file.Relative_Humidity_2m_06h[dayidx,self.plat1:self.plat2,:]
-            ## evaporation from bare soil; m to g/m2/s
-            self.evap[1:] = evap_file.evabs[dayidx,self.plat1:self.plat2,:]*(-1e6)/(24*3600)
-            ## rainfall; kg/m2 to g/m2/s
-            self.rainfall[1:] = rain_file.tcrw[dayidx,self.plat1:self.plat2,:]*1e3/(24*3600)
-            ## surface runoff; m to m/s
-            self.surfrunoffrate[1:] = runoff_file.sro[dayidx,self.plat1:self.plat2,:]/(24*3600)
-            ## sub-surface runoff; m to m/s
-            self.subrunoffrate[1:] = subrunoff_file.ssro[dayidx,self.plat1:self.plat2,:]/(24*3600)
-            ## atmospheric resistances; s/m
-            self.R_atm[1:] = ratm_file.RAM1[dayidx,self.plat1:self.plat2,:]+ratm_file.RB1[dayidx,self.plat1:self.plat2,:]
-        
-        else:
-            ## on Archer and Jasmin, met data are hourly data (higher temperal resolution)
-            hhidx = dayidx*24
-            ## soil temperature; K to degC
-            self.soil_temp[0,1:] = groundtemp_filelvl1.stl1[hhidx:hhidx+24,self.plat1:self.plat2,:] - 273.15
-            self.soil_temp[1,1:] = groundtemp_filelvl2.stl2[hhidx:hhidx+24,self.plat1:self.plat2,:] - 273.15
-            ## soil moisture; m3/m3
-            self.soil_moist[0,1:] = soilmoist_filelvl1.swvl1[hhidx:hhidx+24,self.plat1:self.plat2,:]
-            self.soil_moist[1,1:] = soilmoist_filelvl2.swvl2[hhidx:hhidx+24,self.plat1:self.plat2,:]
-            self.soil_moist = np.maximum(self.soil_moist,0.0)
+        ## met data are hourly
+        hhidx = dayidx*24
+        ## soil temperature; K to degC
+        self.soil_temp[0,1:] = groundtemp_filelvl1.stl1[hhidx:hhidx+24,self.plat1:self.plat2,:] - 273.15
+        self.soil_temp[1,1:] = groundtemp_filelvl2.stl2[hhidx:hhidx+24,self.plat1:self.plat2,:] - 273.15
+        ## soil moisture; m3/m3
+        self.soil_moist[0,1:] = soilmoist_filelvl1.swvl1[hhidx:hhidx+24,self.plat1:self.plat2,:]
+        self.soil_moist[1,1:] = soilmoist_filelvl2.swvl2[hhidx:hhidx+24,self.plat1:self.plat2,:]
+        self.soil_moist = np.maximum(self.soil_moist,0.0)
 
-            ## relative humidity 
-            self.rhum[1:] = rhum_file.rhum2m[hhidx:hhidx+24,self.plat1:self.plat2,:]
-            ## evaporation from bare soil; m to g/m2/s
-            self.evap[1:] = evap_file.evabs[hhidx:hhidx+24,self.plat1:self.plat2,:]*(-1e6)/(timestep*3600)
-            ## rainfall; kg/m2 to g/m2/s
-            self.rainfall[1:] = rain_file.tcrw[hhidx:hhidx+24,self.plat1:self.plat2,:]*1e3/(timestep*3600)
-            ## surface runoff; m to m/s
-            self.surfrunoffrate[1:] = runoff_file.sro[hhidx:hhidx+24,self.plat1:self.plat2,:]/(timestep*3600)
-            ## sub-surface runoff; m to m/s
-            self.subrunoffrate[1:] = subrunoff_file.ssro[hhidx:hhidx+24,self.plat1:self.plat2,:]/(timestep*3600)
-            ## atmospheric resistances; s/m
-            self.R_atm[1:] = ratm_file.RAM1[hhidx:hhidx+24,self.plat1:self.plat2,:]+ratm_file.RB1[hhidx:hhidx+24,self.plat1:self.plat2,:]
-        
+        ## relative humidity 
+        self.rhum[1:] = rhum_file.rhum2m[hhidx:hhidx+24,self.plat1:self.plat2,:]
+        ## evaporation from bare soil; m to g/m2/s
+        self.evap[1:] = evap_file.evabs[hhidx:hhidx+24,self.plat1:self.plat2,:]*(-1e6)/(timestep*3600)
+        ## rainfall; kg/m2 to g/m2/s
+        self.rainfall[1:] = rain_file.tcrw[hhidx:hhidx+24,self.plat1:self.plat2,:]*1e3/(timestep*3600)
+        ## surface runoff; m to m/s
+        self.surfrunoffrate[1:] = runoff_file.sro[hhidx:hhidx+24,self.plat1:self.plat2,:]/(timestep*3600)
+        ## sub-surface runoff; m to m/s
+        self.subrunoffrate[1:] = subrunoff_file.ssro[hhidx:hhidx+24,self.plat1:self.plat2,:]/(timestep*3600)
+        ## atmospheric resistances; s/m
+        self.R_atm[1:] = ratm_file.RAM1[hhidx:hhidx+24,self.plat1:self.plat2,:]+ratm_file.RB1[hhidx:hhidx+24,self.plat1:self.plat2,:]
+
         soilbd_ds = open_ds(infile_path+soil_data_path+soilbdfile)
         ## buld density unit: kg/dm3
         soilbd = soilbd_ds.T_BULK_DEN.values[self.plat1:self.plat2,:]
@@ -476,11 +437,8 @@ class LAND_module:
                                             input_field=self.soil_temp[0])  ## degC
         self.soil_temp[1] = field_var_fill(sd_template=template,
                                             input_field=self.soil_temp[1]) ## degC
-        # rhum_data = field_var_fill(sd_template=template,input_field=rhum_data)  ## per cent
-        # wind_data = field_var_fill(sd_template=template,input_field=wind_data)  ## m/s
         self.evap = field_var_fill(sd_template=template,
                                             input_field=self.evap) ## g/day
-        # soilmoist_data = field_var_fill(sd_template=template,input_field=soilmoist_data)  ## m3/m3
         self.soil_moist[0]= field_var_fill(sd_template=template,
                                             input_field=self.soil_moist[0])  ## m3/m3
         self.soil_moist[1] = field_var_fill(sd_template=template,
@@ -498,7 +456,6 @@ class LAND_module:
         self.soil_moist[self.soil_moist>self.soil_satmoist] = self.soil_satmoist[self.soil_moist>self.soil_satmoist]
         return
 
-    
 
     def spreading_time(self,fert_type='mineral',
                         crop_type=None,N_input=None,plant_calendar=None,harvest_calendar=None,
@@ -509,7 +466,6 @@ class LAND_module:
         N_app_mark = np.zeros(CONFIG_mtrx2)
 
         for dd in np.arange(CONFIG_mtrx2[0]):
-            # N_app[dd][dd==plant_calendar] = N_input[dd==plant_calendar]
             N_app[dd][dd==plant_calendar] = N_input[dd==plant_calendar]/2
             water_app[dd][dd==plant_calendar+1] = irrig_water
             N_app[dd][dd==np.floor((plant_calendar+harvest_calendar)/2)] = N_input[dd==np.floor((plant_calendar+harvest_calendar)/2)]/2
@@ -518,7 +474,6 @@ class LAND_module:
            
         ## determine soil pH after urea application
         if soil_pH is not None:
-            # print('check pH over.')
             self.soil_pH = soil_pH_postapp(base_pH=soil_pH,app_timing_map=N_app_mark,fert_pH=8.5)[:,self.plat1:self.plat2,:] 
             self.soil_ccH = 10**(-self.soil_pH)
         return N_app,water_app
@@ -542,14 +497,6 @@ class LAND_module:
         ## crop calendar dataset
         cropcalds = open_ds(filepath)
         ## read planting and harvesting dates
-        # plantdate = cropcalds['plant.start'].values
-        # harvestdate = cropcalds['harvest.start'].values
-        # plantfill = cropcalds['plant'].values
-        # harvestfill = cropcalds['harvest'].values
-        # plantdate[(np.isnan(plantdate))&(~np.isnan(plantfill))] = plantfill[(np.isnan(plantdate))&(~np.isnan(plantfill))]
-        # harvestdate[(np.isnan(harvestdate))&(~np.isnan(harvestfill))] = harvestfill[(np.isnan(harvestdate))&(~np.isnan(harvestfill))]
-        # ## harvesting date goes into next year
-        # harvestdate[harvestdate<plantdate] = harvestdate[harvestdate<plantdate]+Days
 
         ## new GGCMI crop calendar with ir,rf classification
         plantdate = cropcalds.planting_day.values
@@ -561,10 +508,8 @@ class LAND_module:
         ## read N application rates dataset for crops
         fertds = open_ds(infile_path+crop_data_path+crop+cropfileformat)
         ## crop calendar dataset
-        # cropcalspath = infile_path+crop_data_path+crop_filledcalendar+crop+crop_filledcalendarformat
         ## new GGCMI crop calendar
         cropcalspath = infile_path+crop_data_path+crop_GGCMI_p3_calendar+crop+crop_GGCMI_p3_calendarformat
-        # cropcalds = open_ds(infile_path+crop_data_path+crop_filledcalendar+crop+crop_filledcalendarformat)
         ## base soil pH dataset
         soilpHds = open_ds(infile_path+soil_data_path+soilpHfile)
 
@@ -585,12 +530,8 @@ class LAND_module:
         croparea = np.nan_to_num(croparea)
         ## at least, there will be two applications
         ## 1st: at the start of planting, 2nd: between planting and harvesting
-        # rateN = rateN/2
         app_freq = totalN/(rateN*croparea)
-        # app_freq = np.nan_to_num(app_freq,posinf=0,neginf=0)
-        # print("max app freq: ",np.nanmax(app_freq))
         ## the maximum application frequency in a year is 6
-        # app_freq = np.minimum(app_freq,2)
 
         ## read planting and harvesting dates
         plantidx, harvestidx = self.crop_calendar(filepath = cropcalspath)
@@ -666,9 +607,6 @@ class LAND_module:
 
         print("check diff: ",(diffN), "gN")
 
-        # print("NO3 N:",np.nansum(rateN*self.nitN_area)/1e9)
-        # print("TAN N:",np.nansum(rateN*self.ammN_area)/1e9)
-        # print("urea N:",np.nansum(rateN*self.ureaN_area)/1e9)
 
         ## output crop fert info
         if ncfile_o is True:
@@ -690,6 +628,7 @@ class LAND_module:
                     lat=(["lat"], lats),
                             ),
                 attrs=dict(
+                    model_version=AMCLIM_VERSION,
                     description="AMCLIM-Land_chem_fert:"+\
                         " N application rates and corresponding areas of three types of fertilizer in " +\
                             str(yearofsim),
@@ -721,14 +660,11 @@ class LAND_module:
                                 '.'+str(sim_year)+'.manureapp.nc')
         ## crop calendar dataset
         calds = open_ds(infile_path+crop_data_path+manure_appcalendar)
-        # cropcalds = open_ds(infile_path+crop_data_path+crop_filledcalendar+crop+crop_filledcalendarformat)
 
         soilpHds = open_ds(infile_path+soil_data_path+soilpHfile)
         soilph = np.zeros(CONFIG_mtrx2)
         soilph[:] = soilpHds.T_PH_H2O.values
         self.pH = soilph[:,self.plat1:self.plat2,:] 
-        # if phase == "solid":
-        #     self.pH[:] = pH_info[livestock_name]
         self.pH[:] = pH_info[livestock_name]
         self.cc_H = 10**(-self.pH)
 
@@ -768,7 +704,6 @@ class LAND_module:
             croparea = (spring_manure+spring_water)/1e3
         self.manureapparea = croparea[self.plat1:self.plat2,:]
         self.manureapparea = np.nan_to_num(self.manureapparea)
-        # self.manureapparea[:] = 1e3
 
         for dd in np.arange(Days):
 
@@ -804,16 +739,6 @@ class LAND_module:
             resistN[winter_plantdate==dd] = winter_resist_N[winter_plantdate==dd]/croparea[winter_plantdate==dd]
             unavailN[winter_plantdate==dd] = winter_unavail_N[winter_plantdate==dd]/croparea[winter_plantdate==dd]
 
-        # totalNapplied = spring_TAN + spring_UAN + spring_avail_N + spring_resist_N + spring_unavail_N + \
-        #                 winter_TAN + winter_UAN + winter_avail_N + winter_resist_N + winter_unavail_N
-        # print("manure N applied: ",np.round(np.nansum(totalNapplied[self.plat1:self.plat2,:]/1e9),decimals=3)," GgN")
-        # test_Ntotal = np.nansum(self.TAN_added+self.UA_added+self.avail_N_added+\
-        #                 self.resist_N_added+self.unavail_N_added,axis=0)*croparea[self.plat1:self.plat2,:]
-        # totalNapplied = np.nan_to_num(totalNapplied)
-        # test_Ntotal = np.nan_to_num(test_Ntotal)
-        # print(totalNapplied[self.plat1:self.plat2,:].shape,test_Ntotal.shape)
-        # print("test N total: ",np.round(np.nansum(test_Ntotal)/1e9,decimals=3), " Gg N",
-        #         np.allclose(totalNapplied[self.plat1:self.plat2,:]/1e9,test_Ntotal/1e9))
         return 
 
 
@@ -869,9 +794,7 @@ class LAND_module:
         ## water is added til the soil moisture of the top three layer (0-14cm) is equivalent to the field capacity
         ## m3/m3 change to g/m2
         self.water_added[dayidx][self.irrigation_idx==1.0] = theta_FC[self.irrigation_idx==1.0]*(zlayers[0]+zlayers[1]+zlayers[2])*1e6
-        # self.water_added[dayidx][self.irrigation_idx!=1] = 0.0
         self.water_added[dayidx][irrigation_map!=2] = 0.0
-        # self.water_added[dayidx][(irrigation_map!=2)&(self.water_added[dayidx]!=0)] = irrig_water/5.0
         self.water[7] = self.water_added[dayidx]
         ## reset irrigation idx
         self.irrigation_idx[:] = 0.0
@@ -926,13 +849,10 @@ class LAND_module:
         infilrate3 = (z_added-zlayers[0]*(theta_sat-theta1)-zlayers[1]*(theta_sat-theta2)-\
                         zlayers[2]*(theta_sat-theta3))/(3600*delta_t)
         infilrate3 = np.maximum(infilrate3,0.0)
-        # infilrate1 = infilrate3
-        # infilrate2 = infilrate3
         return infilrate1, infilrate2, infilrate3
 
     ## crop life cycle stage
     def crop_lifecycle_stage(self,dayidx,plant_calendar,harvest_calendar,stages=6):
-        # print("dd",dayidx)
         ## growing length: from planting to harvesting
         growing_length = harvest_calendar - plant_calendar
         ## stage index component 1
@@ -941,15 +861,11 @@ class LAND_module:
         stage_idx_res1[dayidx>harvest_calendar] = 0
         ## reset day idx for 2nd year and later
         if dayidx >= Days:
-            # dayidx = int(dayidx - (np.floor(dayidx/Days)-1)*Days)   
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        # stage_idx = np.floor((dayidx - plant_calendar)/(growing_length/stages))+1
-        # stage_idx[stage_idx<0] = 0
         stage_idx_res2 = np.round((dayidx - plant_calendar)/(growing_length/stages),decimals=2)+1
         stage_idx_res2[stage_idx_res2<0] = 0
         stage_idx_res2[dayidx>harvest_calendar] = 0
         stage_idx_res = np.maximum(stage_idx_res1,stage_idx_res2)
-        # print("idx1",stage_idx_res1[0,432],"idx2",stage_idx_res2[0,432],"idx",stage_idx_res[0,432])
         return stage_idx_res
 
     ## layer 0: surface source layer 2cm
@@ -971,8 +887,6 @@ class LAND_module:
     def grazing_indicator(self,dayidx):
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        # grazing_IDX = np.zeros((CONFIG_lats,CONFIG_lons))
-        # grazing_IDX[self.tempmin10d_avg[dayidx]>grazing_tempthreshold] = f_grz
 
         grazing_IDX = np.zeros((CONFIG_lats,CONFIG_lons))
         ## year-round grazing
@@ -1220,7 +1134,6 @@ class LAND_module:
         irrigated_croplandidx = irrigatedcroplandds.croplandsidx.values[self.plat1:self.plat2,:]
         ## crop calendar that detenmines the N uptake by crops
         if crop is not None:
-            # cropcalspath = infile_path+crop_data_path+crop_filledcalendar+crop+crop_filledcalendarformat
             ## new GGCMI crop calendar
             cropcalspath = infile_path+crop_data_path+crop_GGCMI_p3_calendar+crop+crop_GGCMI_p3_calendarformat
             plantidx, harvestidx = self.crop_calendar(filepath = cropcalspath)
@@ -1229,7 +1142,6 @@ class LAND_module:
         else:
             ## crop calendar dataset
             calds = open_ds(infile_path+crop_data_path+manure_appcalendar)
-            # cropcalds = open_ds(infile_path+crop_data_path+crop_filledcalendar+crop+crop_filledcalendarformat)        
             spring_plantdate = calds.spring_plant_mean.values[self.plat1:self.plat2,:]
             ## test
             spring_harvestdate = spring_plantdate + 120
@@ -1286,18 +1198,15 @@ class LAND_module:
                     ## Note that the np.maximum function is to prevent application on the second year being overwritten
                     ## by day index dd-Days
                     if chem_fert_type == 'nitrate':
-                        # print('chemical fertilizer applied: nitrate')
                         self.NO3[5] = np.maximum(self.NO3_added[dd-Days],self.NO3_added[dd])
                         sim_pH = np.maximum(self.pH[dd-Days],self.pH[dd])
                         sim_ccH = np.maximum(self.cc_H[dd-Days],self.cc_H[dd])
                     elif chem_fert_type == 'ammonium':
                         self.TAN[5] = np.maximum(self.TAN_added[dd-Days],self.TAN_added[dd])
-                        # print('chemical fertilizer applied: ammonium')
                         sim_pH = np.maximum(self.pH[dd-Days],self.pH[dd])
                         sim_ccH = np.maximum(self.cc_H[dd-Days],self.cc_H[dd])
                     elif chem_fert_type == 'urea':
                         self.urea[5] = np.maximum(self.urea_added[dd-Days],self.urea_added[dd])
-                        # print('chemical fertilizer applied: urea')
                         sim_pH = np.maximum(self.soil_pH[dd-Days],self.soil_pH[dd])
                         sim_ccH = np.maximum(self.soil_ccH[dd-Days],self.soil_ccH[dd])
 
@@ -1353,16 +1262,6 @@ class LAND_module:
             self.theta[2,1:] = np.copy(self.soil_moist[1,1:])
 
             for hh in np.arange(0,24):
-                # if CONFIG_machine == "STREAM":
-                #     surfrunoffrate = self.surfrunoffrate[hh+1]
-                #     subrunoffrate = self.subrunoffrate[hh+1] 
-                #     evap = self.evap[hh+1] 
-                # else:
-                #     surfrunoffrate = self.surfrunoffrate[hh+1]-self.surfrunoffrate[hh]
-                #     surfrunoffrate = np.maximum(surfrunoffrate,0.0)
-                #     subrunoffrate = self.subrunoffrate[hh+1]-self.subrunoffrate[hh]
-                #     subrunoffrate = np.maximum(subrunoffrate,0.0)
-                #     evap = self.evap[hh+1]-self.evap[hh]
                 surfrunoffrate = self.surfrunoffrate[hh+1]
                 subrunoffrate = self.subrunoffrate[hh+1] 
                 evap = self.evap[hh+1]
@@ -1417,7 +1316,6 @@ class LAND_module:
                                 self.NO3_pool[1,hh] = self.NO3_pool[1,hh] + (zlayers[1]/(zlayers[0]+zlayers[1]))*self.NO3[hh+1]
                             else:
                                 self.urea_pool[ll,hh] = self.urea_pool[ll,hh]+self.urea[hh+1]
-                                # print("dd",dd,"hh+1",hh+1,"urea, urea pool:",self.urea[hh+1][0,432],self.urea_pool[ll,hh][0,432])
                                 self.TAN_pool[ll,hh] = self.TAN_pool[ll,hh]+self.TAN[hh+1]
                                 self.NO3_pool[ll,hh] = self.NO3_pool[ll,hh]+self.NO3[hh+1]
 
@@ -1535,11 +1433,6 @@ class LAND_module:
                             Na_decomp_rate, Nr_decomp_rate = N_pools_decomp_rate(temp=self.soil_temp[llidx,hh+1],delta_t=timestep)
                             ## UA hydrolysis and org N decomposition contributes to TAN pool at a specific soil layer
                             self.uahydrolysis[ll,hh+1] = self.UA_pool[hh+1]*ua_conv_factor
-                            # print("dd",dd,"hh+1",hh+1,"tempr",self.soil_temp[llidx,hh+1,0,496],
-                            #                             "rhum",self.rhum[hh+1,0,496],
-                            #                             "pH",sim_pH[0,496])
-                            # print("dd",dd,"hh+1",hh+1,"UAhydro factor",ua_conv_factor[0,496])
-                            # print("dd",dd,"hh+1",hh+1,"UA hydrolysis",self.uahydrolysis[ll,hh+1,0,496])
                             self.orgN_decomp[ll,hh+1] = self.avail_N_pool[hh+1]*Na_decomp_rate + \
                                                         self.resist_N_pool[hh+1]*Nr_decomp_rate
                             if ll == 0:
@@ -1549,8 +1442,6 @@ class LAND_module:
                                 self.resist_N_washoff[hh+1] = N_washoff_rate*self.resist_N_pool[hh+1]
                                 self.unavail_N_washoff[hh+1] = N_washoff_rate*self.unavail_N_pool[hh+1]
                             self.UA_pool[hh+1] = self.UA_pool[hh+1]-self.uahydrolysis[ll,hh+1]-self.UAwashoff[hh+1]
-                            # print("dd",dd,"hh+1",hh+1,"UA washoff",self.UAwashoff[hh+1,0,496],"UA added",self.UA[hh+1,0,496])
-                            # print("dd",dd,"hh+1",hh+1,"UA pool",self.UA_pool[hh+1,0,496])
                             self.avail_N_pool[hh+1] = self.avail_N_pool[hh+1]-(self.avail_N_pool[hh+1]*Na_decomp_rate)-\
                                                         self.avail_N_washoff[hh+1]
                             self.resist_N_pool[hh+1] = self.resist_N_pool[hh+1]-(self.resist_N_pool[hh+1]*Nr_decomp_rate)-\
@@ -1569,11 +1460,6 @@ class LAND_module:
                                                 theta2=self.theta[1,hh+1],theta3=self.theta[2,hh+1],
                                                 theta_sat=self.soil_satmoist[0,hh+1],water_added=self.water[hh+1])
                                     ## soil moisture change due to the manure water addition at the top 2 soil layers
-                                    # delta_sw12 = theta1_post*zlayers[0] + (theta2_post-self.theta[1,hh+1])*zlayers[1]
-                                    # self.TAN_pool[0,hh] = self.TAN_pool[0,hh]+self.TAN[hh+1]*\
-                                    #                             (theta1_post*zlayers[0]/delta_sw12)
-                                    # self.TAN_pool[1,hh] = self.TAN_pool[1,hh]+self.TAN[hh+1]*\
-                                    #                             ((theta2_post-self.theta[1,hh+1])*zlayers[0]/delta_sw12)
                                     self.TAN_pool[0,hh] = self.TAN_pool[0,hh]+self.TAN[hh+1]                          
                                     self.theta[0,hh+1] = theta1_post
                                     self.theta[1,hh+1] = theta2_post
@@ -1596,8 +1482,6 @@ class LAND_module:
                         ########################
                         ## TAN pool
                         self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh]+self.TANdiffusionup[ll,hh]+self.NH3diffusionup[ll,hh]+TANprod
-                        # print("dd",dd,"hh+1",hh+1,"TANprod",TANprod[0,496])
-                        # print("dd",dd,"hh+1",hh+1,"TAN pool 1st",self.TAN_pool[ll,hh+1,0,496])
                         ## fraction of aqueous NH4
                         fNH4 = frac_NH4(theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
                                         temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH,kd=Kd)
@@ -1625,12 +1509,10 @@ class LAND_module:
                                                         qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## TAN infiltration/leaching
                         TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[ll,hh+1],cnc2=self.TAN_amount[ll+1,hh],
                                             resist=self.Rdiffaq[ll,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                        # TANdiffaqdownidx[self.theta[llidx,hh+1]==0]=0.0
                         correction_diffaq = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
                         TANdiffaqdownidx = TANdiffaqdownidx * correction_diffaq
                         NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[ll,hh+1],cnc2=self.NH3_gas[ll+1,hh],
                                             resist=self.Rdiffgas[ll,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
-                        # NH3diffgasdownidx[self.theta[llidx,hh+1]==self.soil_satmoist[llidx,hh+1]]=0.0
                         correction_NH3diffgasdown = np.nan_to_num((self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1])/\
                                                                     (self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1]),posinf=0.0,neginf=0.0)
                         NH3diffgasdownidx = NH3diffgasdownidx*correction_NH3diffgasdown
@@ -1685,11 +1567,8 @@ class LAND_module:
                         update_sw = self.theta[ll,hh+1]*zlayers[0] - self.drainagerate[ll,hh+1]*timestep*3600
                         ## exclude initial inifltration
                         update_sw[self.drainagerate[ll,hh+1]==infilrate1] = self.theta[ll,hh+1][self.drainagerate[ll,hh+1]==infilrate1]*zlayers[0]
-                        # self.theta[ll,hh+1] = update_sw/zlayers[0]
                         self.theta[ll,hh+1][self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]] = (update_sw[self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]]-\
                                                                     evap[self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]]*timestep*3600/1e6)/zlayers[0]
-                        # self.theta[ll,hh+1][self.theta[ll,hh+1]<0] = 0.01
-                        # self.theta[ll,hh+1] = np.maximum(self.theta[ll,hh+1],0.01)
                         self.theta[ll,hh+1] = np.maximum(self.soil_moist[llidx,hh+1],self.theta[ll,hh+1])
 
                     elif ll == 1:
@@ -1719,25 +1598,20 @@ class LAND_module:
                                                             qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## TAN infiltration/leaching
                         TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[ll,hh+1],cnc2=self.TAN_amount[ll+1,hh],
                                             resist=self.Rdiffaq[ll,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                        # TANdiffaqdownidx[self.theta[llidx,hh+1]==0]=0.0
                         correction_diffaq = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
                         TANdiffaqdownidx = TANdiffaqdownidx * correction_diffaq
                         NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[ll,hh+1],cnc2=self.NH3_gas[ll+1,hh],
                                             resist=self.Rdiffgas[ll,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
-                        # NH3diffgasdownidx[self.theta[llidx,hh+1]==self.soil_satmoist[llidx,hh+1]]=0.0
                         correction_diffgas = np.nan_to_num((self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1])/\
                                                                     (self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1]),posinf=0.0,neginf=0.0)
                         NH3diffgasdownidx = NH3diffgasdownidx*correction_diffgas
                         NH3diffgasupidx = N_diffusion(cnc1=self.NH3_gas[ll,hh],cnc2=self.NH3_gas[ll-1,hh+1],
                                             resist=self.Rdiffgas[ll-1,hh+1])*timestep*3600  ## NH3 gaseous upwards diffusion
-                        # NH3diffgasupidx[self.theta[llidx,hh+1]==self.soil_satmoist[llidx,hh+1]]=0.0
 
                         TANdiffaqupidx = N_diffusion(cnc1=self.TAN_amount[ll,hh],cnc2=self.TAN_amount[ll-1,hh+1],
                                             resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600  ## TAN aqueous diffusion
-                        # TANdiffaqdownidx[self.theta[llidx,hh+1]==0]=0.0
                         TANuptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
                                         temp=self.soil_temp[llidx,hh+1],uptake='nh4',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        # TANuptakeidx[harvestidx<(hh+1)] = 0.0
                         subsrfleachingidx,diffaqdownidx,diffgasdownidx,diffaqupidx,diffgasupidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[ll,hh+1],
                                 flux1=TANinfilidx,flux2=TANdiffaqdownidx,flux3=NH3diffgasdownidx,flux4=TANdiffaqupidx,
                                 flux5=NH3diffgasupidx,flux6=TANuptakeidx)
@@ -1771,7 +1645,6 @@ class LAND_module:
                         NO3diffupidx = NO3diffupidx * correction_diffaq
                         NO3uptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
                                         temp=self.soil_temp[llidx,hh+1],uptake='no3',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        # NO3uptakeidx[harvestidx<(hh+1)] = 0.0
                         subsrfleachingidx,diffaqdownidx,diffaqupidx,uptakeidx = N_pathways(mN=self.NO3_pool[ll,hh+1],
                                         flux1=NO3infilidx,flux2=NO3diffaqdownidx,flux3=NO3diffupidx,flux4=NO3uptakeidx)
                         self.NO3infil[ll,hh+1] = subsrfleachingidx
@@ -1827,26 +1700,21 @@ class LAND_module:
                                                             qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## TAN infiltration/leaching
                         TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[ll,hh+1],cnc2=0,
                                             resist=self.Rdiffaq[ll,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                        # TANdiffaqdownidx[self.theta[llidx,hh+1]==0]=0.0
                         correction_diffaq = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
                         TANdiffaqdownidx = TANdiffaqdownidx * correction_diffaq
                         NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[ll,hh+1],cnc2=0,
                                             resist=self.Rdiffgas[ll,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
-                        # NH3diffgasdownidx[self.theta[llidx,hh+1]==self.soil_satmoist[llidx,hh+1]]=0.0
                         correction_diffgas = np.nan_to_num((self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1])/\
                                                                     (self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1]),posinf=0.0,neginf=0.0)
                         NH3diffgasdownidx = NH3diffgasdownidx*correction_diffgas
                         NH3diffgasupidx = N_diffusion(cnc1=self.NH3_gas[ll,hh],cnc2=self.NH3_gas[ll-1,hh+1],
                                             resist=self.Rdiffgas[ll-1,hh+1])*timestep*3600  ## NH3 gaseous upwards diffusion
-                        # NH3diffgasupidx[self.theta[llidx,hh+1]==self.soil_satmoist[llidx,hh+1]]=0.0
                         NH3diffgasupidx = NH3diffgasupidx * correction_diffgas
                         TANdiffaqupidx = N_diffusion(cnc1=self.TAN_amount[ll,hh],cnc2=self.TAN_amount[ll-1,hh+1],
                                             resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600  ## TAN aqueous diffusion
-                        # TANdiffaqupidx[self.soil_moist[llidx,hh+1]==0]=0.0
                         TANdiffaqupidx = TANdiffaqupidx * correction_diffaq
                         TANuptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
                                         temp=self.soil_temp[llidx,hh+1],uptake='nh4',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        # TANuptakeidx[harvestidx<(hh+1)] = 0.0
                         subsrfleachingidx,diffaqdownidx,diffgasdownidx,diffaqupidx,diffgasupidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[ll,hh+1],
                                 flux1=TANinfilidx,flux2=TANdiffaqdownidx,flux3=NH3diffgasdownidx,flux4=TANdiffaqupidx,
                                 flux5=NH3diffgasupidx,flux6=TANuptakeidx)
@@ -1880,7 +1748,6 @@ class LAND_module:
                         NO3diffupidx = NO3diffupidx * correction_diffaq
                         NO3uptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
                                         temp=self.soil_temp[llidx,hh+1],uptake='no3',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        # NO3uptakeidx[harvestidx<(hh+1)] = 0.0
                         subsrfleachingidx,diffaqdownidx,diffaqupidx,uptakeidx = N_pathways(mN=self.NO3_pool[ll,hh+1],
                                         flux1=NO3infilidx,flux2=NO3diffaqdownidx,flux3=NO3diffupidx,flux4=NO3uptakeidx)
                         self.NO3infil[ll,hh+1] = subsrfleachingidx
@@ -1912,25 +1779,6 @@ class LAND_module:
             ######################
             ## INTEGRITY TEST
             ######################
-            # if manure_fert is False:
-            #     self.daily_output(dd)
-            # elif manure_fert is True:
-            #     self.daily_output(dd,fert="manure")
-            # test_allNpathways = self.o_NH3flux[dd]+self.o_washoff[dd]+self.o_nitrif[dd]+self.o_NH4leaching[dd]+\
-            #             self.o_diffaq[dd]+self.o_diffgas[dd]+self.o_ammNuptake[dd]
-            # # Npoolchange = (self.TAN_added[dd]+self.avail_N_added[dd]+self.resist_N_added[dd]+self.unavail_N_added[dd]) -\
-            # #              (self.TAN_pool[0,-1]-self.TAN_pool[0,0]) - (self.TAN_pool[1,-1]-self.TAN_pool[1,0]) -(self.TAN_pool[2,-1]-self.TAN_pool[2,0]) -\
-            # #             (self.avail_N_pool[-1]-self.avail_N_pool[0]) - (self.resist_N_pool[-1]-self.resist_N_pool[0]) - \
-            # #             (self.unavail_N_pool[-1]-self.unavail_N_pool[0])
-            # Nadded = (self.TAN_added[dd]+self.avail_N_added[dd]+self.resist_N_added[dd]+self.unavail_N_added[dd])
-            # Npoolchange = (self.TAN_pool[0,-1]-self.TAN_pool[0,0]) + (self.TAN_pool[1,-1]-self.TAN_pool[1,0]) + (self.TAN_pool[2,-1]-self.TAN_pool[2,0]) +\
-            #             (self.avail_N_pool[-1]-self.avail_N_pool[0]) + (self.resist_N_pool[-1]-self.resist_N_pool[0]) + \
-            #             (self.unavail_N_pool[-1]-self.unavail_N_pool[0])
-            # netchange = Nadded - test_allNpathways - Npoolchange
-            # print("day",dd,"net change",Nadded[0,342],netchange[0,342])
-            # print("day",dd,"N added",Nadded[0,342],"N pool change",Npoolchange[0,342],"pathways",test_allNpathways[0,342])
-            # print("day",dd,"TAN pools",self.TAN_pool[0,-1,0,342],self.TAN_pool[1,-1,0,342],self.TAN_pool[2,-1,0,342])
-            # print("day",dd,"orgN pools",self.avail_N_pool[-1,0,342],self.resist_N_pool[-1,0,342],self.unavail_N_pool[-1,0,342])
             #######################################
             if manure_fert is False:
                 self.daily_output(dd)
@@ -1946,8 +1794,6 @@ class LAND_module:
         print('current simulation is for: '+str(livestock_name)+" grazing")
         soilclayds = open_ds(infile_path+soil_data_path+soilclayfile)
         soilclay = soilclayds.T_CLAY.values
-        # soilsandds = open_ds(infile_path+soil_data_path+soilsandfile)
-        # soilsand = soilsandds.T_SAND.values
         soilsiltds = open_ds(infile_path+soil_data_path+soilsiltfile)
         soilsilt = soilsiltds.T_SILT.values
         soilocds = open_ds(infile_path+soil_data_path+soilorgCfile)
@@ -1961,7 +1807,6 @@ class LAND_module:
         Kd_manure = 1.0
         Ks_sat = soil_hydraulic_conductivity(fsilt=soilsilt,fclay=soilclay,fsom=soiloc,BD=soilbd)[self.plat1:self.plat2,:]
         theta_FC = soil_field_capacity(BD=soilbd)[self.plat1:self.plat2,:]
-        # theta_wp = soil_wilting_point(fsand=soilsand,fclay=soilclay)[self.plat1:self.plat2,:]
 
         if production_system == "mixed":
             print('seasonal grazing of mixed production system '+str(livestock_name))
@@ -2007,12 +1852,10 @@ class LAND_module:
             animal_head = livestockds['Animal_head'][0][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]
 
         field_area = animal_head * grazing_density[livestock_name]
-        # source_area = (1-np.exp(-animal_head*patch_area/field_area))*field_area
         ## average annual coverage of urine and dung
         source_area = field_area * (f_urine_patch+f_dung_pat)
         self.pastarea = source_area
         self.dailysourcearea = source_area/Days
-        # self.pastarea = np.nan_to_num(self.pastarea)
         excret_N = excretN_info/(source_area/Days)
         excret_N = xr_to_np(excret_N)
         if production_system == "grassland":
@@ -2023,8 +1866,6 @@ class LAND_module:
             durine_N, durea, dmanure_N, durine, dmanure, manure_wc,sim_pH = livestock_waste_info(livestock_type=livestock_name, 
                             waste_N=excret_N,number_density=(animal_head/(source_area/Days)).values)
             print(production_system,livestock_name,"fixed elimination (urination+defecation) scheme")
-        # test_N = (durine_N+dmanure_N)*source_area
-        # print("test total N ",np.nansum(test_N)*365*24/1e9)
         
         self.urea_added[:] = (24/timestep)*durea
         self.avail_N_added[:] = (24/timestep)*((durine_N - durea) + dmanure_N)*f_avail
@@ -2038,11 +1879,6 @@ class LAND_module:
         durine = durine/((f_urine_patch+f_dung_pat*frac_FYM)/(f_urine_patch+f_dung_pat))
         dmanure = dmanure/(f_dung_pat/f_urine_patch+f_dung_pat)
         manure_wc = manure_wc/(f_dung_pat/f_urine_patch+f_dung_pat)
-        # test_N = durine_N*source_area*(f_urine_patch+frac_FYM*f_dung_pat)/(f_urine_patch+f_dung_pat)+\
-        #             dmanure_N*source_area*(f_dung_pat)/(f_urine_patch+f_dung_pat)
-        # print("test total N ",np.nansum(test_N)*365*24/1e9)
-        # durine = durine * 1000
-        # manure_wc = manure_wc * 1000
         ## pH and H+ ions concentration
         sim_ccH = float(10**(-sim_pH))
 
@@ -2066,7 +1902,6 @@ class LAND_module:
                     if production_system == "mixed":
                         ## mark the day when excretion deposited
                         grazing_idx = self.grazing_indicator(app_mark_idx)[self.plat1:self.plat2,:]
-                        # print(dd_span,app_mark_idx,np.where(grazing_idx>0.0))
 
                         self.manure[:] = dmanure*grazing_idx
                         self.urine[:] = durine*grazing_idx
@@ -2093,10 +1928,6 @@ class LAND_module:
                         self.manure_N[:] = dmanure_N
                         self.manure_water[:] = manure_wc
 
-                        # self.urea_added[app_mark_idx] = (24/timestep)*durea*source_area
-                        # self.avail_N_added[app_mark_idx] = (24/timestep)*((durine_N - durea) + dmanure_N)*f_avail
-                        # self.resist_N_added[app_mark_idx] = (24/timestep)*((durine_N - durea) + dmanure_N)*f_resist
-                        # self.unavail_N_added[app_mark_idx] = (24/timestep)*((durine_N - durea) + dmanure_N)*f_unavail
 
                         ## mark the day when urine deposited
                         N_app_mark = np.zeros(soilph.shape)
@@ -2115,16 +1946,6 @@ class LAND_module:
                     self.manure_water[:] = 0.0
 
                 for hh in np.arange(0,24):
-                    # if CONFIG_machine == "STREAM":
-                    #     surfrunoffrate = self.surfrunoffrate[hh+1]
-                    #     subrunoffrate = self.subrunoffrate[hh+1] 
-                    #     evap = self.evap[hh+1] 
-                    # else:
-                    #     surfrunoffrate = self.surfrunoffrate[hh+1]-self.surfrunoffrate[hh]
-                    #     surfrunoffrate = np.maximum(surfrunoffrate,0.0)
-                    #     subrunoffrate = self.subrunoffrate[hh+1]-self.subrunoffrate[hh]
-                    #     subrunoffrate = np.maximum(subrunoffrate,0.0)
-                    #     evap = self.evap[hh+1]-self.evap[hh]
                     surfrunoffrate = self.surfrunoffrate[hh+1]
                     subrunoffrate = self.subrunoffrate[hh+1] 
                     evap = self.evap[hh+1] 
@@ -2215,9 +2036,7 @@ class LAND_module:
                     ## water content of the manure
                     vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool_FYM[hh+1],
                                                             watermass=self.Total_water_pool_FYM[hh+1])
-                    # manurewc[manurewc>manure_porosity] = manure_porosity
                     manurewc = np.minimum(manurewc,manure_porosity)
-                    # manure_WFPS[manure_WFPS>1.0] = 1.0
                     manure_WFPS = np.minimum(manure_WFPS,1.0)
                     ## fraction of [NH4+(aq)]
                     fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
@@ -2305,9 +2124,7 @@ class LAND_module:
                     ## water content of the manure
                     vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool_dung[hh+1],
                                                             watermass=self.Total_water_pool_dung[hh+1])
-                    # manurewc[manurewc>manure_porosity] = manure_porosity
                     manurewc = np.minimum(manurewc,manure_porosity)
-                    # manure_WFPS[manure_WFPS>1.0] = 1.0
                     manure_WFPS = np.minimum(manure_WFPS,1.0)
                     ## fraction of [NH4+(aq)]
                     fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
@@ -2347,7 +2164,6 @@ class LAND_module:
                     self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux_dung[hh+1]-self.TANwashoff_dung[hh+1]-\
                                     self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
                     ## get rid of rounding error
-                    # self.TAN_pool[llidx,hh+1][self.TAN_pool[llidx,hh+1]<0] = 0.0
                     self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
                     ## updating manure water pool
                     self.Total_water_pool_dung[hh+1] = self.Total_water_pool_dung[hh+1] - self.drainagerate[llidx,hh+1]*timestep*3600*1e6
@@ -2367,10 +2183,6 @@ class LAND_module:
                     self.drainagerate[llidx,hh+1] = np.maximum(subrunoffrate,water_drainage(theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
                                                         Ksat=Ks_sat,fc=theta_FC,layerthickness=z_source))
 
-                    # print("dd",dd,"dd_span",dd_span,"hh+1",hh+1,"urine",self.urine[hh+1,0,456],
-                    #         "theta",self.theta[llidx,hh+1,0,456],"drainagerate",self.drainagerate[llidx,hh+1,0,456])
-
-
 
                     Rdiffsrfaq = diff_resistance(distance=z_source/2,phase='aqueous',
                                 theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
@@ -2381,7 +2193,6 @@ class LAND_module:
                     self.Rdiffgas[llidx,hh+1] = diff_resistance(distance=pmids[0]-z_source/2,phase='gaseous',
                                 theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
                     ## urea pool
-                    # self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh] + (1-frac_FYM)*self.urea[hh+1]
                     self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh] + self.urea[hh+1]
                     ## org N pools (no fecal N)
                     self.avail_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_avail
@@ -2483,8 +2294,6 @@ class LAND_module:
                     update_sw = (self.theta[llidx,hh+1]*z_source - self.drainagerate[llidx,hh+1]*timestep*3600-evap)/z_source
                     self.theta[llidx,hh+1] = np.maximum(update_sw,self.soil_moist[0,hh+1])
 
-                    # print("dd",dd,"dd_span",dd_span,"hh+1",hh+1,"NH3 flux",self.NH3flux[hh+1,0,456],
-                    #         "theta",self.theta[llidx,hh+1,0,456],"sw",self.soil_moist[0,hh+1,0,456])
 
                 self.daily_output(dd_span,grazing=True)
                 self.daily_init(grazing=True)
@@ -2591,8 +2400,6 @@ class LAND_module:
             print('NO3 leaching: '+ str(sum_totalGg(self.o_NO3leaching))+' Gg')
             print('NO3 diffusion to deeper soil: '+ str(sum_totalGg(self.o_NO3diff))+' Gg')
 
-        # TANleft = (self.TAN_pool[0,-1]+self.TAN_pool[1,-1]+self.TAN_pool[2,-1])*sim_area
-        # urealeft = (self.urea_pool[0,-1]+self.urea_pool[1,-1]+self.urea_pool[2,-1])*sim_area
 
         if quality_check is True:
             if manure_type is None:
@@ -2614,15 +2421,11 @@ class LAND_module:
                         self.o_diffaq-self.o_diffgas-self.o_ammNuptake,axis=0)-TAN_soil-UA_soil-availN_soil-resistN_soil-unavailN_soil
                 result = np.round(sum_totalGg(check)/sum_totalGg(manurefert_Ntotal)*100,decimals=3)
             print("Integrity check result: "+str(result)+' %')
-            # result2 = np.nansum(check,axis=0)/np.nansum(chemfert_Ntotal,axis=0)
-            # print("max diff:",np.where(result2==np.nanmax(result2)),np.nanmax(result2))      
-            # print("min diff:",np.where(result2==np.nanmin(result2)),np.nanmin(result2)) 
 
     def grazing_para_out(self,output_stat=False,quality_check=False):
         f_urinepatch = f_urine_patch/(f_urine_patch+f_dung_pat)
         f_dungpat = f_dung_pat*(1.0-frac_FYM)/(f_urine_patch+f_dung_pat)
         f_FYM = f_dung_pat*frac_FYM/(f_urine_patch+f_dung_pat)
-        # print("urine patch ",f_urinepatch,"dung pat ",f_dungpat,"FYM ",f_FYM)
 
         sim_urinepatch_area = (self.pastarea.values/Days) * f_urinepatch
         sim_dungpat_area = (self.pastarea.values/Days) * f_dungpat
@@ -2704,20 +2507,11 @@ class LAND_module:
                             sim=sim_type,stvar=senstest_var,st=senstest)
             self.para_out(chem_fert_type,None,output_stat,quality_check)
         else:
-             #         # manure_fert_input(self,livestock_name,production_system,mms_cat,phase,crop=None):
             self.manure_fert_input(livestock_name,production_system,mms_cat,phase)
             self.land_sim(start_day_idx,end_day_idx,chem_fert_type,tech=fert_method,manure_fert=True,manure_type=manure,
                     crop=None,sim=sim_type,stvar=senstest_var,st=senstest)
             self.para_out("none",manure,output_stat,quality_check)
 
-    # def manure_sim_main(self,fert_method,manure_type,livestock_name,production_system,mms_cat,phase,start_day_idx,end_day_idx,
-    #                     crop_item=None,sim_type='base',senstest_var=False,senstest=False,
-    #                     output_stat=False,quality_check=False):
-    #     self.manure_fert_input(livestock_name,production_system,mms_cat,phase)
-    #     self.land_manure_sim(start_day_idx,end_day_idx,manure_type,tech=fert_method,
-    #                     sim=sim_type,stvar=senstest_var,st=senstest)
-    #     # self.para_out(chem_fert_type,output_stat,quality_check)
-    #     return
 
     def grazing_main(self,livestock_name,production_system,start_day_idx,end_day_idx,
                         span_day=grazing_span,sim='base',stvar=False,st=False,stat=False):         

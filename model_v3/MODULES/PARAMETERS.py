@@ -102,8 +102,6 @@ def barn_env(temp,wind):
     Gnd_temp = 4.0
     tempdiff = 4.0
     temp_idx = Gnd_temp - tempdiff  
-    # t_gnd[temp<=temp_idx] = Gnd_temp
-    # t_gnd[temp>temp_idx] = temp[temp>temp_idx] + tempdiff
     t_gnd = temp + tempdiff
     t_gnd = np.maximum(t_gnd,Gnd_temp)
     t_barn = temp + 3.0
@@ -123,18 +121,14 @@ def ua_hydrolysis_rate(temp,rhum,ph,delta_t):
     ## maximum daily hydrolysis rate is 20%
     dmax_rate = 0.2/24
     ft = np.array(np.exp(0.165*(temp-10) + 1.8)/np.exp(0.165*(35-10) + 1.8))
-    # ft[ft>1.0] = 1.0
     ft = np.minimum(ft,1.0)
     erh = np.array((-np.log(1.01 - (rhum/100))/(0.0000534*(temp+273.15)))**(1/1.41))
     frh = np.array(np.round(0.0025*np.exp(0.1676*erh),3))
-    # frh[erh>35.5] = 1.0
     frh = np.minimum(frh,1.0)
-    # frh = 0.0125*rhum-0.0014
     fph = (1.34*ph - 7.2)/(1.34*9 - 7.2)
     fph = np.maximum(fph,0.01)
     ## conversion rate
     fenv = ft*frh*fph
-    # fenv[fenv>1.0] = 1.0
     fenv = np.minimum(fenv,1.0)
     drate = (dmax_rate*delta_t)*fenv
     return drate
@@ -180,7 +174,6 @@ def nitrification_rate_soil(ground_temp,theta,theta_sat,pH,fer_type):
         ## empirical factor in this parameterization
         asigma = 2.4
         ## critical water content of soil (g/g)
-        #mcrit = 0.12
         ## sharp paramter of moisture response function
         ##b = 2
     elif fer_type == "mineral":
@@ -189,16 +182,12 @@ def nitrification_rate_soil(ground_temp,theta,theta_sat,pH,fer_type):
         ## empirical factor in this parameterization
         asigma = 1.8
         ## critical water content of soil (g/g)
-        #mcrit = 0.10
         ## sharp paramter of moisture response function
-        #b = 16
     ## temperature responce funtion
     func_tg = ((tmax-ground_temp)/(tmax-topt))**asigma*np.exp(asigma*(ground_temp-topt)/(tmax-topt))
     func_tg = np.minimum(func_tg,1.0)
     ## water in soil
-    # soilwc = theta*rho_water/((1-theta_sat)*rho_soil)
     ## moisture response function
-    # func_soilwc = 1 - np.exp(-(soilwc/mcrit)**b)
     ## soil WFPS
     WFPS = theta/theta_sat
     ## WFPS response function; 
@@ -213,9 +202,7 @@ def nitrification_rate_soil(ground_temp,theta,theta_sat,pH,fer_type):
     func_pH = np.minimum(func_pH,1.0)
     ## maximum rate of nitrification; s^-1
     rmax = 1.16e-6
-    # rmax = 1.16e-6/2   ## test rmax
     ## nitrification rate; per second
-    # nitrif_rate = (2*rmax*func_tg*func_wfps)/(func_tg+func_wfps)
     nitrif_rate = rmax*func_tg*func_wfps*func_pH
     return nitrif_rate
 ## EMPIRICAL - rate: nitrification rate of manure (analogy to nitrification rate in soils)
@@ -233,12 +220,6 @@ def nitrification_rate_manure(manure_temp,WFPS,pH):
     func_tg = ((tmax-manure_temp)/(tmax-topt))**asigma*np.exp(asigma*(manure_temp-topt)/(tmax-topt))
     func_tg = np.minimum(func_tg,1.0)
     ## WFPS response function; a 4th order polynomial regression
-    # a1 = 26.34
-    # a2 = -54.51
-    # a3 = 32.61
-    # a4 = -4.31
-    # a5 = 0.15
-    # func_wfps = a1*(WFPS**4)+a2*(WFPS**3)+a3*(WFPS**2)+a4*WFPS+a5
     a = 0.55
     b = 1.7
     c = -0.007
@@ -249,9 +230,7 @@ def nitrification_rate_manure(manure_temp,WFPS,pH):
     func_pH = np.minimum(func_pH,1.0)
     ## maximum rate of nitrification; s^-1
     rmax = 1.16e-6
-    # rmax = 1.16e-6/2   ## test rmax
     ## nitrification rate; per second
-    # nitrif_rate = (2*rmax*func_tg*func_wfps)/(func_tg+func_wfps)
     nitrif_rate = rmax*func_tg*func_wfps*func_pH
     return nitrif_rate
 
@@ -347,20 +326,15 @@ def subsurf_leaching(N_cnc,qsubrunoff):
 ## cnc in g/m3, resist in s/m  
 def N_diffusion(cnc1,cnc2,resist):
     diffusion = (cnc1-cnc2)/resist
-    # diffusion[diffusion<0.0] = 0.0
     diffusion = np.maximum(diffusion,0.0)
     return diffusion
 ## calculate chemical transformation: nitrification (g/m2/s)
 def TAN_nitrif(tan_pool,temp,theta,theta_sat,pH,fert_type,frac_nh4):
     nitrif_rate = nitrification_rate_soil(temp,theta,theta_sat,pH,fert_type)
-    # nitrif_rate[nitrif_rate>0.1] = 0.1
     nitrif_rate = np.minimum(nitrif_rate,0.1)
     ## correction for WPFS response
-    # nitrif_rate[nitrif_rate<0.0] = 0.0
     nitrif_rate = np.maximum(nitrif_rate,0.0)
-    # nitrif_rate[np.isnan(nitrif_rate)] = 0.0
     tan_nitrif = tan_pool*nitrif_rate*frac_nh4
-    # tan_nitrif[np.isnan(tan_nitrif)] = 0.0
     tan_nitrif = np.nan_to_num(tan_nitrif)
     return tan_nitrif
 ## calculate plant N uptake rate (to be removed from PARAMETER.py and to be put in LAND.py)
@@ -382,7 +356,6 @@ def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrate
     v2list = [0.1,0.5,1.0,1.0,0.5,0.25]
     v3list = [0.1,0.25,0.5,1.0,1.0,1.0]
     v4list = [0.1,0.1,0.25,0.5,1.0,1.0]
-    # ## root structural dry matter components; g/m2
     Wr1,Wr2,Wr3,Wr4 = 20,40,60,80
     ## root activity paramter; gN/(g root day)
     sigmaN20 = 0.05
@@ -390,7 +363,6 @@ def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrate
     K_C, J_N, K_Neff = 0.05, 0.005, 5
     ## temperature response
     func_temp = 0.25*np.exp(0.0693*temp)
-    # func_temp[func_temp>1.0] = 1.0
     func_temp = np.minimum(func_temp,1.0)
     ## soil mineral concentration; 
     Neff = mNH4 + func_temp*mNO3
@@ -426,27 +398,6 @@ def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrate
         uptake = (sigmaN20*func_temp*vcoeff*(func_temp*mNO3/(Neff+K_Neff))*NC_factor)/(24*3600)
     
 
-    # ## root activity weighting parameters
-    # v1,v2,v3,v4 = 1.0,0.5,0.25,0.1
-    # ## root structural dry matter components; g/m2
-    # Wr1,Wr2,Wr3,Wr4 = 20,40,60,80
-    # ## root activity paramter; gN/(g root day)
-    # sigmaN20 = 0.05
-    # ## root activity parameters; [C], [N], gN/m2
-    # K_C, J_N, K_Neff = 0.05, 0.005, 5
-    # ## temperature response
-    # func_temp = 0.25*np.exp(0.0693*temp)
-    # # func_temp[func_temp>1.0] = 1.0
-    # func_temp = np.minimum(func_temp,1.0)
-    # ## soil mineral concentration; 
-    # Neff = mNH4 + func_temp*mNO3
-    # ## non-linear relationship between N uptake and effective soil mineral concentration
-    # NC_factor = 1/(1+K_C/substrateC*(1+substrateN/J_N))
-    # ## gN/m2/s
-    # if uptake == 'nh4':
-    #     uptake = (sigmaN20*func_temp*(v1*Wr1+v2*Wr2+v3*Wr3+v4*Wr4)*(mNH4/(Neff+K_Neff))*NC_factor)/(24*3600)
-    # elif uptake == 'no3':
-    #     uptake = (sigmaN20*func_temp*(v1*Wr1+v2*Wr2+v3*Wr3+v4*Wr4)*(func_temp*mNO3/(Neff+K_Neff))*NC_factor)/(24*3600)
     return uptake
 
 ## flux1: [NH3 volatalization] or [NH3 upwards diffusion]
@@ -457,28 +408,16 @@ def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrate
 ## flux6: [ammonium uptake]
 def TAN_pathways(mN,flux1=False,flux2=False,flux3=False,flux4=False,flux5=False,flux6=False):
     if flux1 is not False:
-        # flux1[np.isnan(flux1)] = 0.0
-        # flux1[np.isinf(flux1)] = 0.0
         flux1 = np.nan_to_num(flux1,posinf=0.0, neginf=0.0)
     if flux2 is not False:
-        # flux2[np.isnan(flux2)] = 0.0
-        # flux2[np.isinf(flux2)] = 0.0
         flux2 = np.nan_to_num(flux2,posinf=0.0, neginf=0.0)
     if flux3 is not False:
-        # flux3[np.isnan(flux3)] = 0.0
-        # flux3[np.isinf(flux3)] = 0.0
         flux3 = np.nan_to_num(flux3,posinf=0.0, neginf=0.0)
     if flux4 is not False:
-        # flux4[np.isnan(flux4)] = 0.0
-        # flux4[np.isinf(flux4)] = 0.0
         flux4 = np.nan_to_num(flux4,posinf=0.0, neginf=0.0)
     if flux5 is not False:
-        # flux5[np.isnan(flux5)] = 0.0
-        # flux5[np.isinf(flux5)] = 0.0
         flux5 = np.nan_to_num(flux5,posinf=0.0, neginf=0.0)
     if flux6 is not False:
-        # flux6[np.isnan(flux6)] = 0.0
-        # flux6[np.isinf(flux6)] = 0.0
         flux6 = np.nan_to_num(flux6,posinf=0.0, neginf=0.0)
     
     totalidx = flux1+flux2+flux3+flux4+flux5+flux6
@@ -503,20 +442,12 @@ def TAN_pathways(mN,flux1=False,flux2=False,flux3=False,flux4=False,flux5=False,
 ## flux4: [urea/NO3 downwards diffusion]
 def N_pathways(mN,flux1=False,flux2=False,flux3=False,flux4=False):
     if flux1 is not False:
-        # flux1[np.isnan(flux1)] = 0.0
-        # flux1[np.isinf(flux1)] = 0.0
         flux1 = np.nan_to_num(flux1,posinf=0.0, neginf=0.0)
     if flux2 is not False:
-        # flux2[np.isnan(flux2)] = 0.0
-        # flux2[np.isinf(flux2)] = 0.0
         flux2 = np.nan_to_num(flux2,posinf=0.0, neginf=0.0)
     if flux3 is not False:
-        # flux3[np.isnan(flux3)] = 0.0
-        # flux3[np.isinf(flux3)] = 0.0
         flux3 = np.nan_to_num(flux3,posinf=0.0, neginf=0.0)
     if flux4 is not False:
-        # flux4[np.isnan(flux4)] = 0.0
-        # flux4[np.isinf(flux4)] = 0.0
         flux4 = np.nan_to_num(flux4,posinf=0.0, neginf=0.0)
 
     totalidx = flux1+flux2+flux3+flux4
@@ -560,12 +491,10 @@ def water_evap_a(temp,rhum,u,zo):
     es = 0.6108*np.exp(17.27*temp/(temp+237.3))      # temp in degC
     ## water vapor pressure
     ea = es*rhum/100
-    # zo = 0.002               ## roughness height 2mm
     Z = 2                     ## reference height 2m
     k = 0.41                  ## van Karman constant
     B = (rho_air/rho_water)*(0.622*k**2*u)/(Pressure*(np.log(Z/zo))**2)
     evap = B*(es-ea)*1000
-    # evap = evap*1000*3600*24
     return evap
 ## EMPIRICAL - mass tranfer coefficient for NH4 in liquid boundary layer
 ## temp in deg C
@@ -593,7 +522,6 @@ def resistance_water_air(temp,rhum,evap_flux):
     ## to avoid dividing zero
     rhum = rhum-0.00001
     ## evap flux in m/s (1000 kg/m^2/s; m/s)
-    # evap_flux = evap_flux/(1000*24*3600)
     Q_sat, Q_atm, e_sat, e_vp = humidity_measures(temp, rhum)
     ## molecular weight of air (28.96 g/mol), NH3 (17 g/mol) and water (18 g/mol).
     M_air = 28.96
@@ -606,10 +534,6 @@ def resistance_water_air(temp,rhum,evap_flux):
     sigma_v_H2O = 12.7
     ## pressure in the atmoshpere in pa
     Pressure = 101.3 * 1e3
-    # D_air_NH3 = (1e-7*(T)**1.75*(1/M_air+1/M_NH3)**
-    #              0.5)/(Pressure*(sigma_v_air**(1/3)+sigma_v_NH3**(1/3))**2)
-    # D_air_H2O = (1e-7*(T)**1.75*(1/M_air+1/M_NH3)**
-    #              0.5)/(Pressure*(sigma_v_air**(1/3)+sigma_v_H2O**(1/3))**2)
     Rc = (rho_air/rho_water)*((Q_sat-Q_atm)/evap_flux)
     return Rc
 ## resistance: resistance for aerodynamic and boundary layer resistance; 
@@ -631,7 +555,6 @@ def resistance_aero_boundary(temp,rhum,u,H,Z,zo):
     ## water vapor pressure
     ea = es*rhum/100                           # RH is in percentage
     ## water vapor deficit
-    #delta_e = es - ea
    
     ## specific humidity
     q = (0.622*ea)/(p-0.378*ea)
@@ -784,7 +707,6 @@ def initial_infil(frac_DM):
     per_DM = frac_DM*100
     ## percent of volume of initial infiltration into the soil
     init_infil = 110*np.exp(-0.357*per_DM)
-    # init_infil[init_infil>100] = 100.0
     init_infil = np.minimum(init_infil,100.0)
     return init_infil/100
 ## EMPIRICAL - soil characteristics: soil pH after manure/fertilizer application
@@ -819,7 +741,6 @@ def manure_properties(solidmass,watermass):
     vtotal = solidmass/(manure_BD*1e3)
     ## gravimetric water content of manure
     theta_g = watermass/solidmass
-    # theta_g[np.isnan(theta_g)] = 0.0
     theta_g = np.nan_to_num(theta_g)
     ## volumetric water content
     theta_v = theta_g*manure_BD/rho_water
@@ -829,7 +750,6 @@ def manure_properties(solidmass,watermass):
 ## manure DM content
 def manure_DM(solidmass,watermass):
     frac_DM = solidmass/(solidmass+watermass)
-    # frac_DM[np.isnan(frac_DM)] = 0.0
     frac_DM = np.nan_to_num(frac_DM)
     return frac_DM
 ## manure minimum moisture
@@ -843,7 +763,7 @@ def livestock_waste_info(livestock_type, waste_N, number_density=None):
     
     if number_density is None:
         ## daily N excretion from urine and feces
-        dN = 1000*waste_N/(365*(24/timestep))
+        dN = 1000*waste_N/(Days*(24/timestep))
         N_durine = dN * frac_N[livestock_type]['urine_N']
         N_durea = N_durine * frac_urea[livestock_type]
         N_ddung = dN * frac_N[livestock_type]['dung_N']
@@ -853,7 +773,7 @@ def livestock_waste_info(livestock_type, waste_N, number_density=None):
         dmanure_water = (1000-m_DM[livestock_type])* N_ddung/conc_N[livestock_type]['conc_N_dung']
         pH = pH_info[livestock_type]
     else:
-        dN = 1000*waste_N/(365*(24/timestep))
+        dN = 1000*waste_N/(Days*(24/timestep))
         N_durine = dN * frac_N[livestock_type]['urine_N']
         N_durea = N_durine * frac_urea[livestock_type]
         N_ddung = dN * frac_N[livestock_type]['dung_N']
@@ -966,7 +886,6 @@ MMS_house_storage_liquid_list = ['mmspit1','mmspit2']
 
 ## MMS for land module
 ## Cat III
-# MMS_land_spread_list = ['mmsdaily']
 
 ##############################
 ## model variables/parameters
@@ -1025,93 +944,4 @@ tech_algorithim = [[0.70,0.20,0.10],
                   [0.95,0.05,0.0],
                   [1.0,0.0,0.0]]
 
-# ###################################
-# ## housing parameters
-# ###################################
-# ## fraction of UAN in poultry excretion N; 60 per cent
-# f_uan = 0.6
-# ## fraction of N in poultry excretion; 5 per cent
-# f_excretn = 0.05
-# ## system pH is assumed to be manure pH varied by animals
-# pH = pH_info[livestock.upper()]
-# ## surface roughness height of slatted floor; default 2mm
-# zo_house = 0.002
-# ## surface roughness of water surface (pit storage, mostly liquid)
-# zo_water = 0.002
-# ## assuming the roughness height of manure storage barn is ~ 0.5m (<ref height of 2m)
-# zo_barn = 0.5 
 
-# ###################################
-# ## MMS parameters
-# ###################################
-# ## adsorption constant for manure; m3/m3
-# Kd_manure = 1.0
-# ## assuming the roughness height of manure pile (open land) is ~ 1.0m (<ref height of 2m)
-# zo_manureland = 1.0
-# ## manure surface thickness is set to be 2 cm
-# z_manuresurf = 0.02
-# ## source layer of manure for NH3 emission; 1cm thickness
-# z_topmanure = 0.01
-# ## dry matter (DM) content of liquid manure is assumed to be 5%
-# f_DM_liquid = 0.05
-# ## assuming the soil interface (source layer) of 4mm
-# # z_soil = 0.004
-# z_soil = 0.02  ## test 2cm
-# ## distance to deeper soil; 2cm 
-# # d_deepsoil = 0.02
-# d_deepsoil = 0.025  ## test 2.5cm
-# ## assuming infiltration of manure water to the soil is 10mm/day (1cm/day; 10 000 g/m^2/day) ref: Vira et al.,2020 GMD (2x d0)
-# # dailymaxinfil = 0.01
-# dailymaxinfil = 0.003 ## test: 3mm /day
-# ## washoff coefficients: 0.1%/mm water for N species, and 0.05%/mm water for non N species (manure)
-# f_washoff_nonN = 0.0005
-# f_washoff_N = 0.001
-# ## anoxic fraction of manure; average of swine (75%) and cow (50%); ref: Wang et al., Sci.Report.2015
-# f_manure_anoxic = 0.6
-# ## lagoon TAN conc; g/mL
-# lagoon_TAN_conc = 630.0e-6
-
-# ###################################
-# ## LAND parameters
-# ###################################
-# # ## dry matter (DM) content of solid manure 
-# # DM_content = solid_m_DM[livestock]
-# # ## dry matter (DM) content of liquid manure is assumed to be 5%
-# # f_DM_liquid = 0.1
-# # ## maximum water content of manure
-# # f_wcmax = 1 - (DM_content/100)/2
-# # ## assuming the density of manure; 1t kg/m^3 or 1g/cm^3
-# # manure_density = rho_m[livestock]
-# ## thickness of the topsoil layer: 7cm; mid point 3.5cm
-# z_topsoil = 0.07
-# p_topsoil = 0.035
-# ## thickness of the 2nd soil layer (under topsoil); mid point 17.5cm
-# z_2ndsoil = 0.21
-# p_2ndsoil = 0.175
-# ## assuming infiltration of manure water to the soil is 10mm/day (1cm/day; 10 000 g/m^2/day) ref: Vira et al.,2020 GMD (2x d0)
-# # dailymaxinfil = 0.01
-# dailymaxinfil = 0.003 ## test: 3mm /day
-# ## assuming the water holding capacity of manure is 3.0 g water/ g manure
-# absorb_factor = 3.0
-# # dailymaxinfil = 0.0 ## test: shut down infiltration
-# ## infiltration flux within manure (m/s)
-# qpsoil_manure = (dailymaxinfil/1e6)/(24*3600)
-# ## potential irrigation: 50 mm
-# # irrig_water = 50*1e3
-# irrig_water = 0.0
-# ## thichkness of vertical layer 1, 2, 3, 4: 2cm(1), 5cm(2), 7cm(3), 14cm(4)
-# zlayers = [0.02, 0.05, 0.07, 0.14]
-# ## midpoints of each layer
-# pmids = [0.01, 0.045, 0.105, 0.21]
-# ## grazing 
-# ## patch area; 0.25 m2
-# patch_area = 0.25
-# ## grazing density; 2500 m2/head
-# grazing_density = {"BEEF_CATTLE":2500,"DAIRY_CATTLE":2500,"SHEEP":400,"GOAT":400} 
-# ## source layer for NH3 emissions of grazing soils; 4mm (Moring et al., BG 2016)
-# z_source = 0.004
-# ## fraction of effective source area for NH3 emission; annual urine coverage 17 %, dung coverage 4 %  
-# f_urine_patch = 0.17
-# f_dung_pat = 0.04
-# ## fraction of FYM of dung pats
-# frac_FYM = 0.5

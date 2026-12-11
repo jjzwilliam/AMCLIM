@@ -22,8 +22,6 @@ f_uan = 0.6
 f_excretn = 0.05
 ## adsorption constant for manure; m3/m3
 Kd_manure = 1.0
-# ## system pH is assumed to be manure pH varied by animals
-# pH = pH_info[livestock.upper()]
 ## surface roughness height of slatted floor; default 2mm
 zo_house = 0.002
 ## surface roughness of water surface (pit storage, mostly liquid)
@@ -116,14 +114,12 @@ class HOUSING_MODULE:
         ## N excretion 
         self.excret_N = self.excretN_info/self.housing_area   ## unit: kg N per m^2 per year
         self.excret_N = xr_to_np(self.excret_N)
-        # print("test total N 2: ",np.nansum(self.excret_N*self.housing_area)/1e9)
         ## MMS info
         self.f_loss = np.zeros(CONFIG_mtrx[1:])
         self.f_sold = np.zeros(CONFIG_mtrx[1:])
         self.f_housing_litter = np.zeros(CONFIG_mtrx[1:])
         self.f_housing_pit = np.zeros(CONFIG_mtrx[1:])
         self.f_ruminants_grazing = np.zeros(CONFIG_mtrx[1:])
-        # self.f_dailyspread = np.zeros(CONFIG_mtrx[1:])
         ## attribute pathways to each cluster
         for mms in loss_list:
             try:
@@ -155,12 +151,6 @@ class HOUSING_MODULE:
                 f_mms = np.nan_to_num(f_mms)
                 self.f_ruminants_grazing = self.f_ruminants_grazing + f_mms
             except:pass
-        # for mms in MMS_land_spread_list:
-        #     try:
-        #         f_mms = self.MMS_file[mms][self.lvl_idx].values
-        #         f_mms[np.isnan(f_mms)] = 0.0
-        #         self.f_dailyspread = self.f_dailyspread + f_mms
-        #     except:pass
         
         if idealised_sim is True:
             print("NOTICE - This is an idealised simulation.\n Set [idealised_sim=False] for normal simulations.")
@@ -197,8 +187,6 @@ class HOUSING_MODULE:
                     self.durine_N, self.durea, self.dmanure_N, self.durine, self.dmanure, self.manure_wc,self.pH = livestock_waste_info(livestock_type=self.livestock, 
                                 waste_N=self.excret_N,number_density=(self.animal_head.values/self.housing_area))
 
-        # self.durine = self.durine * 1000
-        # self.manure_wc = self.manure_wc * 1000
         ## pH and H+ ions concentration
         self.cc_H = float(10**(-self.pH))
 
@@ -408,27 +396,19 @@ class HOUSING_MODULE:
     def sim_env(self,house_env,housing_type,dayidx):
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        if CONFIG_machine == "STREAM":
-            temp_data = temp_file.t2m[dayidx] - 273.15
-            rhum_data = rhum_file.Relative_Humidity_2m_06h[dayidx]
-            wind_data = wind_file.Wind_Speed_10m_Mean[dayidx]
-        else:
-            hhidx = dayidx*24
-            temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
-            rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
-            wind_data = wind_file.wind10m[hhidx:hhidx+24]
+        hhidx = dayidx*24
+        temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
+        rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
+        wind_data = wind_file.wind10m[hhidx:hhidx+24]
         ## housing environmental conditions
         if house_env.lower() == 'enclosed':
-            # print("HOUSING ENV: House with slatted floor")
             self.T_sim[1:], self.u_sim[1:], self.RH_sim[1:] = housing_env(temp_data,rhum_data,self.livestock,self.production_system)
             self.T_gnd = self.T_sim
         elif house_env.lower() == 'naturally ventilated':
-            # print("HOUSING ENV: Naturally ventilated barn")
             self.T_sim[1:], self.T_gnd[1:], self.u_sim[1:] = barn_env(temp_data,
                         wind_profile(uref=wind_data,height_ref=wind_data_height,height_out=ref_height,zo=zo_house))
             self.RH_sim[1:] = rhum_data
         else:
-            # print("HOUSING ENV: Other housing systems")
             self.T_sim[1:] = temp_data
             self.u_sim[1:] = wind_data
             self.RH_sim[1:] = rhum_data
@@ -456,9 +436,6 @@ class HOUSING_MODULE:
             self.evap = water_evap_a(temp=self.T_sim,rhum=self.RH_sim,u=self.u_sim,zo=zo_house)
             self.evap = self.evap*1e6*timestep*3600
 
-            # if housing_type.lower() == 'poultry_house':
-            #     ## housing resistance; 16700 s/m for poultry_houses
-            #     self.R_star[:] = 16700
         
     ###################################
     ## define model functions
@@ -536,7 +513,6 @@ class HOUSING_MODULE:
                 self.manure_initwc_pit[hh+1] = self.manure_wc*f_gap*fpitcorrect
 
                 ## water amount when mositure content reach equilibrium
-                # mois_coeff = min_manurewc(temp=self.T_sim[hh+1],rhum=self.RH_sim[hh+1])
                 mois_coeff_slat = 1.0
                 mois_coeff_pit = 10.0
                 self.manure_minwc_slat[hh+1] = self.manure_pool_slat[hh+1]*mois_coeff_slat
@@ -560,11 +536,9 @@ class HOUSING_MODULE:
 
                 ## TAN conc on slat and in pit (currently in g/ml)
                 self.TAN_amount_slat[hh+1] = self.TAN_pool_slat[hh+1]/self.Total_water_pool_slat[hh+1]
-                # self.TAN_amount_slat[hh+1][self.Total_water_pool_slat[hh+1]==0] = 0.0
                 self.TAN_amount_slat[hh+1] = np.nan_to_num(self.TAN_amount_slat[hh+1],posinf=0.0,neginf=0.0)
 
                 self.TAN_amount_pit[hh+1] = self.TAN_pool_pit[hh+1]/self.Total_water_pool_pit[hh+1]
-                # self.TAN_amount_pit[hh+1][self.Total_water_pool_pit[hh+1]==0] = 0.0
                 self.TAN_amount_pit[hh+1] = np.nan_to_num(self.TAN_amount_pit[hh+1],posinf=0.0,neginf=0.0)
 
                 ## TAN conc in g/m3
@@ -621,8 +595,6 @@ class HOUSING_MODULE:
                 ## manure pool
                 self.manure_pool[hh+1] = self.manure_pool[hh] + self.manure[hh+1]
 
-                # print("dd",dd,"hh+1",hh+1)
-                # print("urine","High Africa",self.urine[hh+1,145,400],"China",self.urine[hh+1,120,590],"Low Africa",self.urine[hh+1,190,400])
 
                 ## N input in multiple forms
                 self.urea[hh+1] = self.durea*(1-grazing_idx)
@@ -636,15 +608,6 @@ class HOUSING_MODULE:
                 self.Na_decomp_rate[hh+1], self.Nr_decomp_rate[hh+1] = N_pools_decomp_rate(temp=self.T_gnd[hh+1], 
                                                                                                     delta_t=timestep)
 
-                # print("T gnd","High Africa",self.T_gnd[hh+1,145,400],
-                #                         "China",self.T_gnd[hh+1,120,590],
-                #                         "Low Africa",self.T_gnd[hh+1,190,400])
-                # print("vent","High Africa",self.u_sim[hh+1,145,400],
-                #                         "China",self.u_sim[hh+1,120,590],
-                #                         "Low Africa",self.u_sim[hh+1,190,400])
-                # print("urea_hydro_rate","High Africa",self.urea_hydro_rate[hh+1,145,400],
-                #                         "China",self.urea_hydro_rate[hh+1,120,590],
-                #                         "Low Africa",self.urea_hydro_rate[hh+1,190,400])
 
                 ## Urea pool
                 self.urea_pool[hh+1] = self.urea_pool[hh] + self.urea[hh+1]
@@ -667,23 +630,18 @@ class HOUSING_MODULE:
                 ## water from the fresh dung
                 self.manure_initwc[hh+1] = self.manure_wc*(1-grazing_idx)
                 ## water amount when mositure content reach equilibrium
-                # mois_coeff = min_manurewc(temp=self.T_sim[hh+1],rhum=self.RH_sim[hh+1])
                 mois_coeff = 1.0 
                 self.manure_minwc[hh+1] = self.manure_pool[hh+1]*mois_coeff
                 ## water pool 
                 self.Total_water_pool[hh+1] = self.Total_water_pool[hh]+self.urine[hh+1]+self.manure_initwc[hh+1]-self.evap[hh+1]
                 self.Total_water_pool[hh+1] = np.maximum(self.Total_water_pool[hh+1],self.manure_minwc[hh+1])
 
-                # print("evap","High Africa",self.evap[hh+1,145,400],
-                #                         "China",self.evap[hh+1,120,590],
-                #                         "Low Africa",self.evap[hh+1,190,400])
 
                 ## TAN pool 
                 self.TAN_pool[hh+1] = self.TAN_pool[hh]+self.TAN_prod[hh+1]
 
                 ## TAN conc (currently in g/ml)
                 self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/self.Total_water_pool[hh+1]
-                # self.TAN_amount[hh+1][self.Total_water_pool[hh+1]==0] = 0.0
                 self.TAN_amount[hh+1] = np.nan_to_num(self.TAN_amount[hh+1],posinf=0.0,neginf=0.0)
                 ## TAN conc in g/m3
                 self.TAN_amount[hh+1] = self.TAN_amount[hh+1] * 1e6
@@ -695,18 +653,10 @@ class HOUSING_MODULE:
                 ## resistance
                 self.R_star[hh+1] = 1/k_gas_NH3(temp=self.T_sim[hh+1],u=self.u_sim[hh+1],Z=2,zo=zo_house)+self.R_surf
 
-                # print("KNH3","High Africa",KNH3[145,400],
-                #                         "China",KNH3[120,590],
-                #                         "Low Africa",KNH3[190,400])
-                # print("R_star","High Africa",self.R_star[hh+1,145,400],
-                #                         "China",self.R_star[hh+1,120,590],
-                #                         "Low Africa",self.R_star[hh+1,190,400])
 
                 ## determining the maximum emission; emission cannot exceed TAN pool
                 self.modelled_emiss[hh+1] = NH3_volslat(slat_conc=self.NH3_gas[hh+1],conc_in=0.0,
                                                         Rslat=self.R_star[hh+1])*timestep*3600
-                # emiss_idx = self.TAN_pool[hh+1] - self.modelled_emiss[hh+1]
-                # self.modelled_emiss[hh+1][emiss_idx<0] = self.TAN_pool[hh+1][emiss_idx<0]
                 self.modelled_emiss[hh+1] = np.minimum(self.modelled_emiss[hh+1],self.TAN_pool[hh+1])
 
                 ## final emission flux 
@@ -764,8 +714,6 @@ class HOUSING_MODULE:
                 self.resist_N_pool[hh+1] = self.resist_N_pool[hh+1]* (1 - self.Nr_decomp_rate[hh+1])  
 
                 ## manure_water calculation 
-                # self.manure_initwc[hh+1] = self.manure_wc
-                # self.Total_water_pool[hh+1] = self.Total_water_pool[hh] + self.manure_initwc[hh+1]
 
                 mois_coeff = min_manurewc(temp=self.T_sim[hh+1],rhum=self.RH_sim[hh+1])
                 self.manure_minwc[hh+1] = self.manure_pool[hh+1]*mois_coeff
@@ -773,49 +721,31 @@ class HOUSING_MODULE:
                 self.Total_water_pool[hh+1] = self.Total_water_pool[hh] + self.manure_initwc[hh+1] - self.evap[hh+1]
                 self.Total_water_pool[hh+1] = np.maximum(self.Total_water_pool[hh+1],self.manure_minwc[hh+1])
                 
-                # mois_coeff = min_manurewc(temp=self.T_sim[hh+1],rhum=self.RH_sim[hh+1])
-                # self.Total_water_pool[hh+1] = self.manure_pool[hh+1]*mois_coeff
 
                 ## TAN pool
                 self.TAN_pool[hh+1] = self.TAN_pool[hh] + self.TAN_prod[hh+1]
                 
                 ## TAN concentration; g/cm3
                 self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(self.Total_water_pool[hh+1]+self.manure_pool[hh+1]*Kd_manure/(manure_PD/1e3))
-                # self.TAN_amount[hh+1] = self.TAN_pool[hh+1]/(self.Total_water_pool[hh+1])
                 self.TAN_amount[hh+1][self.Total_water_pool[hh+1]==0] = 0
                 ## TAN concentration in g/m3
                 self.TAN_amount[hh+1] = self.TAN_amount[hh+1] * 1e6
 
                 ## NH3 conc in g/m3
                 KNH3 = NH3_par_coeff(temp=self.T_sim[hh+1],cncH=self.cc_H)
-                # self.NH3_gas[hh+1] = self.TAN_amount[hh+1]*KNH3
 
                 ## resistance
-                # self.R_star[hh+1] = 1/k_gas_NH3(temp=self.T_sim[hh+1],u=self.u_sim[hh+1],Z=2,zo=zo_house)+16500
-                # self.R_star[hh+1] = 1/k_gas_NH3(temp=self.T_sim[hh+1],u=self.u_sim[hh+1],Z=2,zo=zo_house) + self.R_surf
                 self.R_star[hh+1] = 1/k_gas_NH3(temp=self.T_sim[hh+1],u=self.u_sim[hh+1],Z=2,zo=zo_house) +\
                                         self.R_surf + rlitter
 
-                # ## the thickness of accumulated manure
                 z_manure = (self.manure_pool[hh+1] + self.Total_water_pool[hh+1])/1e6
-                # manure_wc = self.Total_water_pool[hh+1]/(self.manure_pool[hh+1] + self.Total_water_pool[hh+1])
-                # Rmanure = diff_resistance(distance=z_manure,phase='aqueous',
-                #             theta_sat=manure_wc,theta=manure_wc,temp=self.T_sim[hh+1])
-                # diff_dis = np.minimum(z_manure/2,0.02/2)
-                # Rmanure = diff_dis/diffusivity_NH4(temp=self.T_sim[hh+1],phase='aqueous')
-                # ## equilibrium TAN concentration at the surface
-                # TAN_surf = (self.TAN_amount[hh+1]/Rmanure)/(KNH3/self.R_star[hh+1]+1/Rmanure)
                 TAN_surf = self.TAN_amount[hh+1]
                 self.NH3_gas[hh+1] = TAN_surf*KNH3
 
-                # self.R_star[hh+1] = 1/k_gas_NH3(temp=self.T_sim[hh+1],u=self.u_sim[hh+1],Z=2,zo=zo_house) +\
-                #                         self.R_surf + rpoultrylitter
-                # self.NH3_gas[hh+1] = self.TAN_amount[hh+1]*KNH3
 
                 ## determining the maximum emission; emission cannot exceed TAN pool
                 self.modelled_emiss[hh+1] = NH3_volslat(slat_conc=self.NH3_gas[hh+1],conc_in=0.0,
                                                         Rslat=self.R_star[hh+1])*timestep*3600
-                # fTANavail = np.minimum(0.02,z_manure)/z_manure
                 self.modelled_emiss[hh+1] = np.minimum(self.modelled_emiss[hh+1],self.TAN_pool[hh+1])
 
                 ## final emission flux 
@@ -944,7 +874,6 @@ class HOUSING_MODULE:
         if housing_type == "slat-pit_house":
             self.o_NH3flux_slat[dayidx] = np.nansum(self.NH3flux_slat[1:],axis=0)
             self.o_NH3flux_pit[dayidx] = np.nansum(self.NH3flux_pit[1:],axis=0)
-        # if housing_type == "barn":
         else:
             self.o_NH3flux[dayidx] = np.nansum(self.NH3flux[1:],axis=0)
 
@@ -953,7 +882,7 @@ class HOUSING_MODULE:
         manureappcalpath = infile_path+crop_data_path+manure_appcalendar
         appcalds = open_ds(manureappcalpath)
         self.manure_app_cal = appcalds.spring_plant_mean.values
-        self.manure_app_cal[self.manure_app_cal>Days] = self.manure_app_cal[self.manure_app_cal>Days] - 365
+        self.manure_app_cal[self.manure_app_cal>Days] = self.manure_app_cal[self.manure_app_cal>Days] - Days
         self.manure_app_cal[np.isnan(self.manure_app_cal)] = 15
 
     ## initialisation for house (pit) cleaning; all variables at the cleaning day are reset to zero
@@ -1027,7 +956,6 @@ class HOUSING_MODULE:
                 self.TAN_pool_pit[-1][cleaning_con] = 0.0
                 self.Total_water_pool_pit[-1][cleaning_con] = 0.0
             else:
-                #print(housing_type)
                 ## pools: from housing to MMS
                 self.manure_pool_to_storage[dayidx][cleaning_con] = self.manure_pool[-1][cleaning_con]*\
                                                                         self.floor_area[cleaning_con]
@@ -1044,7 +972,6 @@ class HOUSING_MODULE:
                 ## e.g. NH3 flux = 2.7233141344, TAN pool = 2.7233141343; this leads to the [TAN to storage] a negative value,
                 ## which is against reality/mass conservative principle due to the rounding error in numpy
                 self.TAN_pool_to_storage[dayidx][self.TAN_pool_to_storage[dayidx]<0] = 0.0
-                #print("TAN pool to storage: ",self.TAN_pool_to_storage[dayidx,41,84])
                 self.Total_water_pool_to_storage[dayidx][cleaning_con] = self.Total_water_pool[-1][cleaning_con]*\
                                                                         self.floor_area[cleaning_con]
 
@@ -1065,7 +992,6 @@ class HOUSING_MODULE:
     def cleaning_barn(self,dayidx):
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        #print(housing_type)
         ## pools: from housing to MMS
         self.manure_pool_to_storage[dayidx] = self.manure_pool[-1]*self.floor_area
         self.avail_N_pool_to_storage[dayidx] = self.avail_N_pool[-1]*self.floor_area
@@ -1078,7 +1004,6 @@ class HOUSING_MODULE:
         ## e.g. NH3 flux = 2.7233141344, TAN pool = 2.7233141343; this leads to the [TAN to storage] a negative value,
         ## which is against reality/mass conservative principle due to the rounding error in numpy
         self.TAN_pool_to_storage[dayidx][self.TAN_pool_to_storage[dayidx]<0] = 0.0
-        #print("TAN pool to storage: ",self.TAN_pool_to_storage[dayidx,41,84])
         self.Total_water_pool_to_storage[dayidx] = self.Total_water_pool[-1]*self.floor_area
 
         self.manure_pool[:] = 0.0
@@ -1111,8 +1036,6 @@ class HOUSING_MODULE:
     def grazing_indicator(self,dayidx):
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        # grazing_IDX = np.zeros((CONFIG_lats,CONFIG_lons))
-        # grazing_IDX[self.tempmin10d_avg[dayidx]>grazing_tempthreshold] = f_grz
 
         grazing_IDX = np.zeros((CONFIG_lats,CONFIG_lons))
         ## year-round grazing
@@ -1184,6 +1107,7 @@ class HOUSING_MODULE:
                     lat=(["lat"], lats),
                             ),
                 attrs=dict(
+                    model_version=AMCLIM_VERSION,
                     description="AMCLIM-Housing: NH3 emissions from "+\
                             self.production_system+" "+self.livestock+" "+housing_type+"housing in " +str(sim_year),
                     info = self.production_system+" "+self.livestock+" "+housing_type,
@@ -1210,7 +1134,6 @@ class HOUSING_MODULE:
                 outds.grazing_N.attrs["unit"] = 'gN/day'
                 outds.grazing_N.attrs["long name"] = 'Excreted N while grazing'
 
-        # elif housing_type.lower() == 'barn':
         else:
             if litter_management is True:
                 with_litter = '_litter'
@@ -1232,6 +1155,7 @@ class HOUSING_MODULE:
                     lat=(["lat"], lats),
                             ),
                 attrs=dict(
+                    model_version=AMCLIM_VERSION,
                     description="AMCLIM-Housing: NH3 emissions from "+\
                             self.production_system+" "+self.livestock+" "+housing_type+"housing in " +str(sim_year),
                     info = self.production_system+" "+self.livestock+" "+housing_type+with_litter,
@@ -1375,13 +1299,11 @@ class HOUSING_MODULE:
             if dd + cleaning_frequency < end_idx:
                 if self.production_system == "mixed":
                     grazing_idx = self.grazing_indicator(dd)
-                    # grazing_idx = self.grazing_indicator(dd)
                     self.grazing_excretion_N(dd,grazing_idx)
                 self.cleaning_barn(dd+cleaning_frequency)
             else:
                 if self.production_system == "mixed":
                     grazing_idx = self.grazing_indicator(dd)
-                    # grazing_idx = self.grazing_indicator(dd)
                     self.grazing_excretion_N(dd,grazing_idx)
         self.housing_2nd_init(housing_type)
         self.barn_housing_sim(0,start_idx)

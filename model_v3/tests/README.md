@@ -48,3 +48,15 @@ box always comes from a box run, never from a global run.
 model runs globally exactly as before. It needs no MPI.
 
 `tools/env_report.py` prints the Python environment (versions of NumPy, xarray, and so on).
+
+## Running a main script on a box
+
+The main scripts need MPI. To run one on a box in a single process, put the stand-in
+`tests/mpi_stub` on the Python path and set the same variables as `run_testbox.py`, for example:
+
+```
+cd model_v3
+AMCLIM_INPUT_PATH=<testbox>/igp AMCLIM_OUTPUT_PATH=<runs>/main_igp AMCLIM_YEAR=2010 \
+AMCLIM_NLAT=10 AMCLIM_NLON=12 AMCLIM_LAT_NORTH=33.0 AMCLIM_LON_WEST=70.0 \
+PYTHONPATH=tests/mpi_stub python AMCLIM-LAND-chemfert-main.py wheat
+```
