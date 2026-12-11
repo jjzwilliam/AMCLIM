@@ -3,6 +3,9 @@ import sys
 import os
 from pathlib import Path
 
+## model version, written into every output file
+AMCLIM_VERSION = "1.1.0-dev"
+
 ## specify CONFIG_machine: JASMIN, ARCHER, EULER (met data must be hourly)
 CONFIG_machine = 'EULER'
 
@@ -56,12 +59,9 @@ Months_name = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul',
         'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 Months_days = [31,28,31,30,31,30,31,31,30,31,30,31]
 Months_idx = [0,31,59,90,120,151,181,212,243,273,304,334,365]
-# Months_idx = [1,32,60,91,121,152,182,213,244,274,305,335,366]
 
 ## specify livestock type and production sytem
 ## livestock_list = ['BEEF_CATTLE','DAIRY_CATTLE','OTHER_CATTLE','PIG','MARKET_SWINE','BREEDING_SWINE','SHEEP','GOAT','POULTRY','BUFFALO']
-# livestock = 'BEEF_CATTLE'
-# livestock = 'POULTRY'
 
 ## level index: 
 ## PIG: industrial-0; intermediate-1, backyard-2
@@ -70,7 +70,6 @@ Months_idx = [0,31,59,90,120,151,181,212,243,273,304,334,365]
 ## OTHER CATTLE: grassland-0; mixed-1
 ## SHEEP: grassland-0; mixed-1
 ## POULTRY: broiler-0, layer-1, backyard-2
-# lvl_idx = 1
 CONFIG_production_system_dict = {
         'PIG':['industrial','intermediate','backyard'],
         'BEEF_CATTLE':['grassland','mixed',None],
@@ -96,7 +95,6 @@ CONFIG_livestock_prodsyst_Nappland_lict = {
         'GOAT':['mixed'],
         'POULTRY':['broiler','layer','backyard']
         }
-# production_system = CONFIG_production_system_dict[livestock][lvl_idx]
 ## housing_system: 1. enclosed building with pit (or without pit) 2. open/naturally ventilated barn 3. poultry houses
 ## housing_system_list = ['slat/pit house','barn','poultry_house','bck_poultry']
 CONFIG_housing_system_dict = {
@@ -111,7 +109,6 @@ CONFIG_housing_system_dict = {
         'GOAT':[None,'naturally ventilated',None],
         'POULTRY':['enclosed','enclosed','naturally ventilated']
         }
-# housing_system = housing_system_dict[livestock][lvl_idx]
 
 CONFIG_animal_file_dict = {
         'PIG':'piginfo_faogleam.nc',
@@ -126,7 +123,6 @@ CONFIG_animal_file_dict = {
         'POULTRY':'chickeninfo_faogleam.nc'
         }
 CONFIG_livestockNfactorfile = 'livestockN_factor_updated.nc'
-# animal_file_name = animal_file_dict[livestock]      ## input files should be put in AMCLIM/INPUT/
 
 CONFIG_MMS_file_dict = {
         'PIG':'pigmms_faogleam.nc',

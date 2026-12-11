@@ -19,8 +19,6 @@ def field_var_fill(sd_template,input_field):
     ## duplicate input field
     output_field = np.array(input_field)
     ## calculated filled values, 1) by lat, 2) by lon, 3) global average
-#     lat_fill = np.nanmean(input_field,axis=2)
-#     lon_fill = np.nanmean(input_field,axis=1)
     time_fill = np.nanmean(input_field,axis=(1,2))
     days = input_field.shape[0]
     for dd in np.arange(days):

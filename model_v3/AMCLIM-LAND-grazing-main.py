@@ -13,6 +13,11 @@ import INPUT.input as INPUT
 import CONFIG.config as CONFIG
 import MODULES.LAND as LAND
 
+## grid and calendar sizes from CONFIG
+ND = CONFIG.Days
+NLAT = CONFIG.CONFIG_lats
+NLON = CONFIG.CONFIG_lons
+
 
 comm = MPI.COMM_WORLD
 size = comm.Get_size()
@@ -21,11 +26,10 @@ rank = comm.Get_rank()
 livestock = str(sys.argv[1])
 
 startday = 0
-endday = 730
-band = int(360/size)
-arr = (730,band,720)
+endday = 2*ND
+band = int(NLAT/size)
+arr = (2*ND,band,NLON)
 
-# ruminant_prodsysts = ["mixed"]
 ruminant_prodsysts = ["grassland","mixed"]
 sim = "base"
 
@@ -37,7 +41,6 @@ comm.Barrier()
 print("Rank", rank, "sync at Barrier 1.")
 
 for prodsyst in ruminant_prodsysts:
-# for prodsyst in ["mixed"]:
     print(prodsyst)
     grazing_sim = LAND.LAND_module(prank=rank,psize=band,
                         fert_type='manure',manure_added=np.zeros(arr),urea_added=np.zeros(arr),
@@ -49,11 +52,8 @@ for prodsyst in ruminant_prodsysts:
     grazing_sim.grazing_main(livestock_name=livestock,production_system=prodsyst,
                                 start_day_idx=0,end_day_idx=CONFIG.Days,stat=True)
 
-    # grazing_sim.grazing_main(livestock_name=livestock,production_system=prodsyst,
-    #                         start_day_idx=0,end_day_idx=1,stat=True)
 
     comm.Barrier()
-    # print("Rank", rank, "sync at Barrier 2.")
 
     mid = time.time()
     cal_time = mid - start
@@ -63,7 +63,7 @@ for prodsyst in ruminant_prodsysts:
     print('sim time: ', np.round(cal_time/60,decimals=2),' mins')
 
 
-    newshape = int(365*720)
+    newshape = int(ND*NLON)
     sendNH3flux_urinepatch = np.transpose(grazing_sim.o_NH3flux,(1,0,2)).reshape((band,newshape))
     sendwashoff_urinepatch = np.transpose(grazing_sim.o_washoff,(1,0,2)).reshape((band,newshape))
     sendnitrif_urinepatch = np.transpose(grazing_sim.o_nitrif,(1,0,2)).reshape((band,newshape))
@@ -145,34 +145,33 @@ for prodsyst in ruminant_prodsysts:
     soilorgN_mixed = None
 
     if rank == 0:
-        NH3flux_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        Nwashoff_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        TANnitrif_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        NH4leaching_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        TANdiff_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        NH3diff_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        soilTAN_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        soilorgN_urinepatch = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
+        NH3flux_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        Nwashoff_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        TANnitrif_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        NH4leaching_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        TANdiff_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        NH3diff_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        soilTAN_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        soilorgN_urinepatch = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
 
-        NH3flux_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        Nwashoff_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        TANnitrif_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        NH4leaching_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        TANdiff_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        soilTAN_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        soilorgN_dungpat = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
+        NH3flux_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        Nwashoff_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        TANnitrif_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        NH4leaching_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        TANdiff_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        soilTAN_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        soilorgN_dungpat = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
 
-        NH3flux_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        Nwashoff_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        TANnitrif_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        NH4leaching_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        TANdiff_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        soilTAN_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
-        soilorgN_mixed = np.transpose(np.zeros((365,360,720), dtype=np.float64),(1,0,2)).reshape((360,newshape))
+        NH3flux_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        Nwashoff_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        TANnitrif_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        NH4leaching_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        TANdiff_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        soilTAN_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
+        soilorgN_mixed = np.transpose(np.zeros((ND,NLAT,NLON), dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
 
 
     comm.Barrier()
-    # print("Rank", rank, "sync at Barrier 3.")
 
     print("Rank", rank, "is sending data")
 
@@ -229,40 +228,40 @@ for prodsyst in ruminant_prodsysts:
     print("Rank", rank, "sync at Barrier 4.")
 
     if rank == 0:
-        nlat = int(180.0/CONFIG.CONFIG_dlat)
-        nlon = int(360.0/CONFIG.CONFIG_dlon)
+        nlat = NLAT
+        nlon = NLON
         ntime = CONFIG.Days
-        lats = 90 - 0.5*np.arange(nlat)
-        lons = -180 + 0.5*np.arange(nlon)
+        lats = CONFIG.CONFIG_lat_north - CONFIG.CONFIG_dlat*np.arange(nlat)
+        lons = CONFIG.CONFIG_lon_west + CONFIG.CONFIG_dlon*np.arange(nlon)
         yearidx = str(CONFIG.sim_year)+'-01-01'
         times = pd.date_range(yearidx,periods=ntime)
 
         outds = xr.Dataset(
             data_vars=dict(
-                NH3emiss_urinepatch=(['time','lat','lon'],np.transpose(NH3flux_urinepatch.reshape((360,365,720)),(1,0,2))),
-                TANwashoff_urinepatch=(['time','lat','lon'],np.transpose(Nwashoff_urinepatch.reshape((360,365,720)),(1,0,2))),
-                NH4nitrif_urinepatch=(['time','lat','lon'],np.transpose(TANnitrif_urinepatch.reshape((360,365,720)),(1,0,2))),
-                TANleaching_urinepatch=(['time','lat','lon'],np.transpose(NH4leaching_urinepatch.reshape((360,365,720)),(1,0,2))),
-                TANdiffaq_urinepatch=(['time','lat','lon'],np.transpose(TANdiff_urinepatch.reshape((360,365,720)),(1,0,2))),
-                NH3diffgas_urinepatch=(['time','lat','lon'],np.transpose(NH3diff_urinepatch.reshape((360,365,720)),(1,0,2))),
-                TANtosoil_urinepatch=(['time','lat','lon'],np.transpose(soilTAN_urinepatch.reshape((360,365,720)),(1,0,2))),
-                orgNtosoil_urinepatch=(['time','lat','lon'],np.transpose(soilorgN_urinepatch.reshape((360,365,720)),(1,0,2))),
+                NH3emiss_urinepatch=(['time','lat','lon'],np.transpose(NH3flux_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANwashoff_urinepatch=(['time','lat','lon'],np.transpose(Nwashoff_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                NH4nitrif_urinepatch=(['time','lat','lon'],np.transpose(TANnitrif_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANleaching_urinepatch=(['time','lat','lon'],np.transpose(NH4leaching_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANdiffaq_urinepatch=(['time','lat','lon'],np.transpose(TANdiff_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                NH3diffgas_urinepatch=(['time','lat','lon'],np.transpose(NH3diff_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANtosoil_urinepatch=(['time','lat','lon'],np.transpose(soilTAN_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
+                orgNtosoil_urinepatch=(['time','lat','lon'],np.transpose(soilorgN_urinepatch.reshape((NLAT,ND,NLON)),(1,0,2))),
 
-                NH3emiss_dungpat=(['time','lat','lon'],np.transpose(NH3flux_dungpat.reshape((360,365,720)),(1,0,2))),
-                TANwashoff_dungpat=(['time','lat','lon'],np.transpose(Nwashoff_dungpat.reshape((360,365,720)),(1,0,2))),
-                NH4nitrif_dungpat=(['time','lat','lon'],np.transpose(TANnitrif_dungpat.reshape((360,365,720)),(1,0,2))),
-                TANleaching_dungpat=(['time','lat','lon'],np.transpose(NH4leaching_dungpat.reshape((360,365,720)),(1,0,2))),
-                TANdiffaq_dungpat=(['time','lat','lon'],np.transpose(TANdiff_dungpat.reshape((360,365,720)),(1,0,2))),
-                TANtosoil_dungpat=(['time','lat','lon'],np.transpose(soilTAN_dungpat.reshape((360,365,720)),(1,0,2))),
-                orgNtosoil_dungpat=(['time','lat','lon'],np.transpose(soilorgN_dungpat.reshape((360,365,720)),(1,0,2))),
+                NH3emiss_dungpat=(['time','lat','lon'],np.transpose(NH3flux_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANwashoff_dungpat=(['time','lat','lon'],np.transpose(Nwashoff_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
+                NH4nitrif_dungpat=(['time','lat','lon'],np.transpose(TANnitrif_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANleaching_dungpat=(['time','lat','lon'],np.transpose(NH4leaching_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANdiffaq_dungpat=(['time','lat','lon'],np.transpose(TANdiff_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANtosoil_dungpat=(['time','lat','lon'],np.transpose(soilTAN_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
+                orgNtosoil_dungpat=(['time','lat','lon'],np.transpose(soilorgN_dungpat.reshape((NLAT,ND,NLON)),(1,0,2))),
 
-                NH3emiss_mixed=(['time','lat','lon'],np.transpose(NH3flux_mixed.reshape((360,365,720)),(1,0,2))),
-                TANwashoff_mixed=(['time','lat','lon'],np.transpose(Nwashoff_mixed.reshape((360,365,720)),(1,0,2))),
-                NH4nitrif_mixed=(['time','lat','lon'],np.transpose(TANnitrif_mixed.reshape((360,365,720)),(1,0,2))),
-                TANleaching_mixed=(['time','lat','lon'],np.transpose(NH4leaching_mixed.reshape((360,365,720)),(1,0,2))),
-                TANdiffaq_mixed=(['time','lat','lon'],np.transpose(TANdiff_mixed.reshape((360,365,720)),(1,0,2))),
-                TANtosoil_mixed=(['time','lat','lon'],np.transpose(soilTAN_mixed.reshape((360,365,720)),(1,0,2))),
-                orgNtosoil_mixed=(['time','lat','lon'],np.transpose(soilorgN_mixed.reshape((360,365,720)),(1,0,2))),
+                NH3emiss_mixed=(['time','lat','lon'],np.transpose(NH3flux_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANwashoff_mixed=(['time','lat','lon'],np.transpose(Nwashoff_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
+                NH4nitrif_mixed=(['time','lat','lon'],np.transpose(TANnitrif_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANleaching_mixed=(['time','lat','lon'],np.transpose(NH4leaching_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANdiffaq_mixed=(['time','lat','lon'],np.transpose(TANdiff_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
+                TANtosoil_mixed=(['time','lat','lon'],np.transpose(soilTAN_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
+                orgNtosoil_mixed=(['time','lat','lon'],np.transpose(soilorgN_mixed.reshape((NLAT,ND,NLON)),(1,0,2))),
                         ),
             coords = dict(
                 time=(["time"], times),
@@ -270,6 +269,7 @@ for prodsyst in ruminant_prodsysts:
                 lat=(["lat"], lats),
                         ),
             attrs=dict(
+                model_version=CONFIG.AMCLIM_VERSION,
                 description="AMCLIM-Land_grazing: N pathways in " +str(CONFIG.sim_year),
                 units="gN per grid",
             ),
