@@ -403,16 +403,11 @@ class MMS_module:
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
         
-        if CONFIG_machine == "STREAM":
-            temp_data = temp_file.t2m[dayidx] - 273.15
-            rhum_data = rhum_file.Relative_Humidity_2m_06h[dayidx]
-            wind_data = wind_file.Wind_Speed_10m_Mean[dayidx]
-        else:
-            hhidx = dayidx*24
-            temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
-            rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
-            wind_data = wind_file.wind10m[hhidx:hhidx+24]
-        
+        hhidx = dayidx*24
+        temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
+        rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
+        wind_data = wind_file.wind10m[hhidx:hhidx+24]
+
         if mms_type == 'MMS_cover':
             mms_type = 'MMS_indoor'
         if mms_type == 'MMS_lagoon':
