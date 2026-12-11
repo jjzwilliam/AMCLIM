@@ -31,6 +31,12 @@ sim_year = 2010
 infile_path = os.path.join(os.environ.get("AMCLIM_INPUT_PATH", infile_path), "")
 output_path = os.path.join(os.environ.get("AMCLIM_OUTPUT_PATH", output_path), "")
 sim_year = int(os.environ.get("AMCLIM_YEAR", sim_year))
+
+## urease scheme (v1.1): the urease factor M limits the hydrolysis of chemical urea fertiliser
+## in LAND (see MODULES/UREASE.py). False: hydrolysis as in v1.0.
+## Can also be switched on with the environment variable AMCLIM_UREASE=1.
+CONFIG_urease = False
+CONFIG_urease = os.environ.get("AMCLIM_UREASE", str(CONFIG_urease)).strip().lower() in ("1", "true", "yes", "on")
 ## daily simulation or hourly simulation
 nhours = 24
 ## currently not consider leap year
