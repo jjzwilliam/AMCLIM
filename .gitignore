@@ -24,3 +24,6 @@ model_v3/POSTPROC/__pycache__/
 .DS_Store
 __pycache__/
 *.pyc
+
+## local machines file (see model_v3/CONFIG/machines.example.yaml)
+model_v3/CONFIG/machines.yaml

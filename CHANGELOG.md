@@ -1,0 +1,62 @@
+# Changelog
+
+Changes to AMCLIM, newest first. Each entry links to the pull request with the details and the
+before/after checks. v1.0 is kept as the tag and release
+[`AMCLIM_v1.0`](https://github.com/jjzwilliam/AMCLIM/releases/tag/AMCLIM_v1.0).
+
+## v1.1.0 (in development, branch `develop_hr`)
+
+v1.1 starts from `develop_hr`: v1.0 plus the 2023 runoff/evaporation correction (ERA5 runoff and
+evaporation read as hourly values) and the EULER set-up.
+
+### Added
+
+- **Urease scheme** ([#4](https://github.com/jjzwilliam/AMCLIM/pull/4)). The urease factor M
+  (`MODULES/UREASE.py`) limits the hydrolysis of chemical urea fertiliser in LAND. It is off by
+  default: switch it on with `CONFIG_urease = True` in `CONFIG/config.py`, or `AMCLIM_UREASE=1`
+  for a single run. With the scheme on, the chemfert main script writes the daily mean M of the
+  0–2 cm layer (`ureaseM`) and names its files `urease.<crop>...`.
+- **Regression test** ([#1](https://github.com/jjzwilliam/AMCLIM/pull/1)). `tools/make_testbox.py`
+  cuts the inputs to small test boxes (NW Indo-Gangetic Plain, NW Europe), `tests/run_testbox.py`
+  runs the modules on a box without MPI, and `tests/compare_outputs.py` compares two runs. See
+  `model_v3/tests/README.md`.
+- **Domain and path settings from environment variables** ([#1](https://github.com/jjzwilliam/AMCLIM/pull/1)):
+  `AMCLIM_INPUT_PATH`, `AMCLIM_OUTPUT_PATH`, `AMCLIM_YEAR`, `AMCLIM_NLAT`, `AMCLIM_NLON`,
+  `AMCLIM_LAT_NORTH`, `AMCLIM_LON_WEST`. When they are not set, the model runs globally as before.
+- **Machine settings without editing the config** (Phase 3a): `AMCLIM_MACHINE` chooses the machine,
+  and `CONFIG/machines.yaml` (see `CONFIG/machines.example.yaml`) adds or overrides machine paths.
+- **Version string** ([#2](https://github.com/jjzwilliam/AMCLIM/pull/2)): `AMCLIM_VERSION` in
+  `CONFIG/config.py`, written as `model_version` into every output file.
+- **Single-process MPI stand-in** for running the main scripts on a test box
+  ([#2](https://github.com/jjzwilliam/AMCLIM/pull/2)): `tests/mpi_stub`.
+
+### Fixed (results change)
+
+- **Urea hydrolysis moisture** ([#3](https://github.com/jjzwilliam/AMCLIM/pull/3)). Hydrolysis in the
+  2–7 cm and 7–14 cm layers used the moisture of the layer above. It now uses the layer's own
+  moisture `theta[ll]`, like nitrification. On the IGP test box, NH3 from urea changes by +1.3%
+  (broadcast) and +13% (disk incorporation).
+- **Open manure storage weather** ([#3](https://github.com/jjzwilliam/AMCLIM/pull/3)). Open storage
+  and lagoons read the hourly met files by day index, so every day took one hour from early
+  January, and evaporation and rain were divided by 24. They now read the 24 hourly values of each
+  day. On the NW Europe test box, NH3 from open liquid storage rises by about 65%.
+
+### Changed
+
+- **PARAMETERS split by topic** (Phase 3a): `params_physics.py` (shared physics and chemistry),
+  `params_land.py` (soils and crops) and `params_livestock.py` (excretion, housing, storage).
+  `MODULES/PARAMETERS.py` imports all three, so every name is still available from it.
+- Grid sizes and coordinates in the main scripts and modules come from `CONFIG` instead of
+  hard-coded 360/720 and 365/730 ([#2](https://github.com/jjzwilliam/AMCLIM/pull/2)).
+
+### Removed
+
+- The STREAM daily-data path; met data must be hourly ([#2](https://github.com/jjzwilliam/AMCLIM/pull/2)).
+- Unused scripts (`AMCLIM-mpi-main.py`, `AMCLIM-LAND-manurefert-main2.py`,
+  `AMCLIM-LAND-grazing-main-backup.py`, `MODULES/test.py`), commented-out code and debug prints
+  ([#2](https://github.com/jjzwilliam/AMCLIM/pull/2)).
+
+### Not changed
+
+Pull requests marked "no change in results" reproduce the previous outputs exactly on both test
+boxes (maximum difference 0).
