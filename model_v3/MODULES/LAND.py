@@ -170,7 +170,7 @@ class LAND_module:
             self.slurry_TANdiffusiondown = np.zeros(array_shape)
             ## slurry pH
             self.slurry_pH = pH_value
-            self.slurry_ccH = np.float(10**(-pH_value))
+            self.slurry_ccH = float(10**(-pH_value))
             ## NH3 emissions from grazing FYM
             self.NH3flux_FYM = np.zeros(array_shape)
             ## cropland area
@@ -323,7 +323,7 @@ class LAND_module:
         
         ## pH and H+ ions concentration
         self.pH = pH_value
-        self.cc_H = np.float(10**(-pH_value))
+        self.cc_H = float(10**(-pH_value))
 
         ## adsorption 
         self.Kd = np.zeros(array_shape[1:])
@@ -1687,7 +1687,7 @@ class LAND_module:
                         update_sw[self.drainagerate[ll,hh+1]==infilrate1] = self.theta[ll,hh+1][self.drainagerate[ll,hh+1]==infilrate1]*zlayers[0]
                         # self.theta[ll,hh+1] = update_sw/zlayers[0]
                         self.theta[ll,hh+1][self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]] = (update_sw[self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]]-\
-                                                                    evap[[self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]]]*timestep*3600/1e6)/zlayers[0]
+                                                                    evap[self.theta[ll,hh+1]!=self.soil_moist[llidx,hh+1]]*timestep*3600/1e6)/zlayers[0]
                         # self.theta[ll,hh+1][self.theta[ll,hh+1]<0] = 0.01
                         # self.theta[ll,hh+1] = np.maximum(self.theta[ll,hh+1],0.01)
                         self.theta[ll,hh+1] = np.maximum(self.soil_moist[llidx,hh+1],self.theta[ll,hh+1])
@@ -2044,7 +2044,7 @@ class LAND_module:
         # durine = durine * 1000
         # manure_wc = manure_wc * 1000
         ## pH and H+ ions concentration
-        sim_ccH = np.float(10**(-sim_pH))
+        sim_ccH = float(10**(-sim_pH))
 
         print("Grazing sim span period is: ",span_day," days.")
 

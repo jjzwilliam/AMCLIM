@@ -287,7 +287,7 @@ class MMS_module:
         self.Nr_decomp_rate = np.zeros(array_shape)
         ## pH and H+ ions concentration
         self.pH = pH_info[self.livestock]
-        self.cc_H = np.float(10**(-self.pH))
+        self.cc_H = float(10**(-self.pH))
         ## housing area that is used to determine MMS area
         self.housingarea = np.nan_to_num(area_housing)
         self.mmsarea = np.zeros(area_housing.shape)

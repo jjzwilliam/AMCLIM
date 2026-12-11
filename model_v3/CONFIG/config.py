@@ -4,18 +4,20 @@ import os
 from pathlib import Path
 
 ## specify CONFIG_machine: STREAM, JASMIN, ARCHER
-CONFIG_machine = 'ARCHER'
+CONFIG_machine = 'EULER'
 
 CONFIG_inputpathdict = {
         "STREAM": '/home/s1576984/scratch/working_directory/AMCLIM/input_files/',
         "JASMIN": '/gws/nopw/j04/macaque/JJz/jjz_virtual_env/working_directory/new_AMCLIM/AMCLIM/input_files/',
         "ARCHER": '/work/n02/n02/jjz/working_dir/AMCLIM/input_files/',
+        "EULER": '/cluster/work/winkel/JJz/PhD/AMCLIM/input_files/',
 }
 
 CONFIG_outputpathdict = {
         "STREAM": '/exports/csce/datastore/geos/users/s1576984/test_transfer/output_ncfiles/',
         "JASMIN": '/gws/nopw/j04/macaque/JJz/jjz_virtual_env/working_directory/new_AMCLIM/AMCLIM/outputs/output_ncfiles/',
         "ARCHER": '/work/n02/n02/jjz/working_dir/AMCLIM/outputs/output_ncfiles/',
+        "EULER": '/cluster/work/winkel/JJz/PhD/AMCLIM/outputs/output_ncfiles/'
 }
 
 infile_path = CONFIG_inputpathdict[CONFIG_machine]

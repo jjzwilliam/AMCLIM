@@ -200,7 +200,7 @@ class HOUSING_MODULE:
         # self.durine = self.durine * 1000
         # self.manure_wc = self.manure_wc * 1000
         ## pH and H+ ions concentration
-        self.cc_H = np.float(10**(-self.pH))
+        self.cc_H = float(10**(-self.pH))
 
         field_shape = (CONFIG_lats,CONFIG_lons)
         array_shape = (25,CONFIG_lats,CONFIG_lons)

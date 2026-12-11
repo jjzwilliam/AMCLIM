@@ -31,10 +31,10 @@ elif livestock == "PIG3":
     prodsyst = CONFIG.CONFIG_livestock_prodsyst_Nappland_lict["PIG"][2]
     livestock = "PIG"
 
-elif livestock == "broiler_CHICKEN":
+elif livestock == "POULTRY1":
     prodsyst = CONFIG.CONFIG_livestock_prodsyst_Nappland_lict["POULTRY"][0]
     livestock = "POULTRY"
-elif livestock == "layer_CHICKEN":
+elif livestock == "POULTRY2":
     prodsyst = CONFIG.CONFIG_livestock_prodsyst_Nappland_lict["POULTRY"][1]
     livestock = "POULTRY"
 else:

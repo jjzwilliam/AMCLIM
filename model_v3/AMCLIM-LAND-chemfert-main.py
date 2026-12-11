@@ -25,7 +25,6 @@ chem_ferts = ['ammonium','urea']
 startday = 0
 endday = CONFIG.Days*2
 methods = ['broadcasting-surf','incorporating-disk','deep injection']
-# methods = ['broadcasting-surf']
 
 techs = {
     "broadcasting-surf": 'surf',
