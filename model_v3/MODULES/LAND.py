@@ -1111,6 +1111,52 @@ class LAND_module:
     
     ## main sim function of fertilizer application
     ## st: sensitivity test; stvar: sensitivity test value
+    ## Transport of a dissolved N species (sp = 'urea' or 'NO3') in soil layer ll over one time step:
+    ## concentration; potential washoff (surface layer only), leaching, downward diffusion and,
+    ## below the surface layer, upward diffusion (and crop uptake for NO3); scaling when the
+    ## potentials exceed the pool; update of the pool. The pool [ll,hh+1] must already hold the
+    ## inputs and transformations of this step. correction: zero where the soil has no water.
+    ## resist_div: divisor of the aqueous resistances (f_DNO3 for NO3). The orders in which the
+    ## fluxes are summed and subtracted are those of v1.0 for each species, so results are unchanged.
+    def solute_transport(self,sp,ll,hh,correction,Rdiffsrfaq=None,surfrunoffrate=None,resist_div=None,uptake=None):
+        pool = getattr(self,sp+'_pool')
+        amount = getattr(self,sp+'_amount')
+        infil = getattr(self,sp+'infil')
+        diffdown = getattr(self,sp+'diffusiondown')
+        diffup = getattr(self,sp+'diffusionup')
+        ## concentration
+        amount[ll,hh+1] = N_concentration(mN=pool[ll,hh+1],zlayer=zlayers[ll],theta=self.theta[ll,hh+1])
+        ## potential fluxes
+        if ll == 0:
+            rliq = Rdiffsrfaq if resist_div is None else Rdiffsrfaq/resist_div
+            surfamount = surf_Ncnc(N_cnc=amount[ll,hh+1],rliq=rliq,qrunoff=surfrunoffrate)
+            washoffidx = surf_runoff(N_surfcnc=surfamount,qrunoff=surfrunoffrate)*timestep*3600
+        infilidx = subsurf_leaching(N_cnc=amount[ll,hh+1],qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600
+        cnc_below = amount[ll+1,hh] if ll < 2 else 0.0
+        resist_down = self.Rdiffaq[ll,hh+1] if resist_div is None else self.Rdiffaq[ll,hh+1]/resist_div
+        diffdownidx = N_diffusion(cnc1=amount[ll,hh+1],cnc2=cnc_below,resist=resist_down)*timestep*3600
+        diffdownidx = diffdownidx*correction
+        if ll > 0:
+            resist_up = self.Rdiffaq[ll-1,hh+1] if resist_div is None else self.Rdiffaq[ll-1,hh+1]/resist_div
+            diffupidx = N_diffusion(cnc1=amount[ll,hh],cnc2=amount[ll-1,hh+1],resist=resist_up)*timestep*3600
+            diffupidx = diffupidx*correction
+        ## scale the fluxes to the pool, store them and update the pool
+        if ll == 0:
+            washoff = getattr(self,sp+'washoff')
+            washoff[hh+1],infil[ll,hh+1],diffdown[ll,hh+1],dummy = N_pathways(mN=pool[ll,hh+1],
+                                    flux1=washoffidx,flux2=infilidx,flux3=diffdownidx,flux4=False)
+            pool[ll,hh+1] = pool[ll,hh+1]-washoff[hh+1]-infil[ll,hh+1]-diffdown[ll,hh+1]
+        elif sp == 'urea':
+            dummy,infil[ll,hh+1],diffdown[ll,hh+1],diffup[ll-1,hh+1] = N_pathways(mN=pool[ll,hh+1],
+                                    flux1=False,flux2=infilidx,flux3=diffdownidx,flux4=diffupidx)
+            pool[ll,hh+1] = pool[ll,hh+1]-diffup[ll-1,hh+1]-infil[ll,hh+1]-diffdown[ll,hh+1]
+        else:
+            infil[ll,hh+1],diffdown[ll,hh+1],diffup[ll-1,hh+1],self.nitNuptake[ll-1,hh+1] = N_pathways(mN=pool[ll,hh+1],
+                                    flux1=infilidx,flux2=diffdownidx,flux3=diffupidx,flux4=uptake)
+            pool[ll,hh+1] = pool[ll,hh+1]-infil[ll,hh+1]-diffup[ll-1,hh+1]-diffdown[ll,hh+1]-self.nitNuptake[ll-1,hh+1]
+        ## get rid of rounding error
+        pool[ll,hh+1] = np.maximum(pool[ll,hh+1],0.0)
+
     def land_sim(self,start_day_idx,end_day_idx,chem_fert_type,tech,manure_fert=False,manure_type=None,
                     crop=None,sim='base',stvar=False,st=False):
         ## soil clay, sand, silt fraction
@@ -1350,105 +1396,23 @@ class LAND_module:
 
                         ## urea scheme
                         if chem_fert_type == 'urea':
-                            if ll == 0:
-                                ## urea pool
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh]+self.ureadiffusionup[ll,hh]
-                                ## urea hydrolysis
-                                self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
-                                                                                                            WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
-                                                                                                            delta_t=timestep,k_h=kh_urea[ll])
-                                ## subtracting chemical losses
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
-                                ## urea concentration
-                                self.urea_amount[ll,hh+1] = N_concentration(mN=self.urea_pool[ll,hh+1],zlayer=zlayers[ll],
-                                                                            theta=self.theta[ll,hh+1])
-                                ## urea concentration at the compensation point
-                                ureasurfamount = surf_Ncnc(N_cnc=self.urea_amount[ll,hh+1],rliq=Rdiffsrfaq,
-                                                                qrunoff=surfrunoffrate)
-                                ## determine the potential of each flux
-                                ureawashoffidx = surf_runoff(N_surfcnc=ureasurfamount,
-                                                            qrunoff=surfrunoffrate)*timestep*3600
-                                ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[ll,hh+1],
-                                                                qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600
-                                ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[ll,hh+1],cnc2=self.urea_amount[ll+1,hh],
-                                                                resist=self.Rdiffaq[ll,hh+1])*timestep*3600
-                                correction_ureadiffdown = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
-                                ureadiffdownidx = ureadiffdownidx*correction_ureadiffdown
-                                ureadiffupidx = False
-                                srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[ll,hh+1],
-                                            flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)
-                                self.ureawashoff[hh+1] = srfrunoffidx
-                                self.ureainfil[ll,hh+1] = subsrfleachingidx
-                                self.ureadiffusiondown[ll,hh+1] = diffaqdownidx  
-                                ## update urea pool
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureawashoff[hh+1]-\
-                                                        self.ureainfil[ll,hh+1]-self.ureadiffusiondown[ll,hh+1]
-                                ## get rid of rounding error
-                                self.urea_pool[ll,hh+1] = np.maximum(self.urea_pool[ll,hh+1],0.0)
-                            elif ll == 1:
-                                ## urea pool
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh]+self.ureadiffusionup[ll,hh]+\
-                                                            self.ureadiffusiondown[ll-1,hh+1]+self.ureainfil[ll-1,hh+1]
-                                ## urea hydrolysis
-                                self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
-                                                                                                            WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
-                                                                                                            delta_t=timestep,k_h=kh_urea[ll])
-                                ## subtracting chemical losses
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
-                                ## urea concentration
-                                self.urea_amount[ll,hh+1] = N_concentration(mN=self.urea_pool[ll,hh+1],zlayer=zlayers[ll],theta=self.theta[ll,hh+1])
-                                ## determine the potential of each flux
-                                ureawashoffidx = False
-                                ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[ll,hh+1],
-                                                                qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600
-                                ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[ll,hh+1],cnc2=self.urea_amount[ll+1,hh],
-                                                                resist=self.Rdiffaq[ll,hh+1])*timestep*3600
-                                correction_ureadiff = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
-                                ureadiffdownidx = ureadiffdownidx*correction_ureadiff
-                                ureadiffupidx = N_diffusion(cnc1=self.urea_amount[ll,hh],cnc2=self.urea_amount[ll-1,hh+1],
-                                                                resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600
-                                ureadiffupidx = ureadiffupidx*correction_ureadiff
-                                srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[ll,hh+1],
-                                            flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)
-                                self.ureainfil[ll,hh+1] = subsrfleachingidx
-                                self.ureadiffusiondown[ll,hh+1] = diffaqdownidx  
-                                self.ureadiffusionup[ll-1,hh+1] = diffaqupidx
-                                ## update urea pool
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureadiffusionup[ll-1,hh+1]-\
-                                                            self.ureainfil[ll,hh+1]-self.ureadiffusiondown[ll,hh+1]
-                                ## get rid of rounding error
-                                self.urea_pool[ll,hh+1] = np.maximum(self.urea_pool[ll,hh+1],0.0)
-                            elif ll == 2:
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh]+self.ureadiffusiondown[ll-1,hh+1]+self.ureainfil[ll-1,hh+1]
-                                ## urea hydrolysis
-                                self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
-                                                                                                            WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
-                                                                                                            delta_t=timestep,k_h=kh_urea[ll])
-                                ## subtracting chemical losses
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
-                                ## urea concentration
-                                self.urea_amount[ll,hh+1] = N_concentration(mN=self.urea_pool[ll,hh+1],zlayer=zlayers[ll],theta=self.theta[ll,hh+1])
-                                ## determine the potential of each flux
-                                ureawashoffidx = False
-                                ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[ll,hh+1],
-                                                                qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600
-                                ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[ll,hh+1],cnc2=0.0,
-                                                                resist=self.Rdiffaq[ll,hh+1])*timestep*3600
-                                correction_ureadiff = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
-                                ureadiffdownidx = ureadiffdownidx*correction_ureadiff
-                                ureadiffupidx = N_diffusion(cnc1=self.urea_amount[ll,hh],cnc2=self.urea_amount[ll-1,hh+1],
-                                                                resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600
-                                ureadiffupidx = ureadiffupidx*correction_ureadiff
-                                srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[ll,hh+1],
-                                            flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)       
-                                self.ureainfil[ll,hh+1] = subsrfleachingidx
-                                self.ureadiffusiondown[ll,hh+1] = diffaqdownidx              
-                                self.ureadiffusionup[ll-1,hh+1] = diffaqupidx
-                                ## update urea pool
-                                self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureadiffusionup[ll-1,hh+1]-\
-                                                            self.ureainfil[ll,hh+1]-self.ureadiffusiondown[ll,hh+1]
-                                ## get rid of rounding error
-                                self.urea_pool[ll,hh+1] = np.maximum(self.urea_pool[ll,hh+1],0.0)
+                            ## urea pool: previous step, upward diffusion from the layer below,
+                            ## downward diffusion and leaching from the layer above
+                            urea_pool_new = self.urea_pool[ll,hh]
+                            if ll < 2:
+                                urea_pool_new = urea_pool_new+self.ureadiffusionup[ll,hh]
+                            if ll > 0:
+                                urea_pool_new = urea_pool_new+self.ureadiffusiondown[ll-1,hh+1]+self.ureainfil[ll-1,hh+1]
+                            self.urea_pool[ll,hh+1] = urea_pool_new
+                            ## urea hydrolysis
+                            self.ureahydrolysis[ll,hh+1] = self.urea_pool[ll,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[llidx,hh+1],
+                                                                WFPS=(self.theta[ll,hh+1]/self.soil_satmoist[llidx,hh+1]),
+                                                                delta_t=timestep,k_h=kh_urea[ll])
+                            ## subtracting chemical losses
+                            self.urea_pool[ll,hh+1] = self.urea_pool[ll,hh+1]-self.ureahydrolysis[ll,hh+1]
+                            ## washoff (surface layer), leaching and diffusion of urea
+                            correction_ureadiff = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
+                            self.solute_transport('urea',ll,hh,correction_ureadiff,Rdiffsrfaq=Rdiffsrfaq,surfrunoffrate=surfrunoffrate)
 
                     elif manure_fert is True:
                         if ll == sourcelayer:
@@ -1562,33 +1526,16 @@ class LAND_module:
                         ########################
                         ## NO3- sim
                         ########################
-                        ## NO3 pool
-                        self.NO3_pool[ll,hh+1] = self.NO3_pool[ll,hh]+self.NH4nitrif[ll,hh+1]+self.NO3diffusionup[ll,hh]
-
-                        ## NO3 concentration
-                        self.NO3_amount[ll,hh+1] = N_concentration(mN=self.NO3_pool[ll,hh+1],zlayer=zlayers[ll],theta=self.theta[ll,hh+1])
-                        ## NO3 concentration at the compensation surface
-                        NO3surfamount = surf_Ncnc(N_cnc=self.NO3_amount[ll,hh+1],rliq=Rdiffsrfaq/f_DNO3,
-                                                qrunoff=surfrunoffrate)
-                        ## determining the potential of each flux
-                        NO3washoffidx = surf_runoff(N_surfcnc=NO3surfamount,
-                                                    qrunoff=surfrunoffrate)*timestep*3600  ## NO3 washoff
-                        NO3infilidx = subsurf_leaching(N_cnc=self.NO3_amount[ll,hh+1],
-                                                    qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## NO3 leaching
-                        NO3diffaqdownidx = N_diffusion(cnc1=self.NO3_amount[ll,hh+1],cnc2=self.NO3_amount[ll+1,hh],
-                                            resist=self.Rdiffaq[ll,hh+1]/f_DNO3)*timestep*3600  ## NO3 aqueous diffusion
-                        NO3diffaqdownidx = NO3diffaqdownidx*correction_diffaq
-                        NO3diffupidx = False
-                        srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.NO3_pool[ll,hh+1],
-                                        flux1=NO3washoffidx,flux2=NO3infilidx,flux3=NO3diffaqdownidx,flux4=NO3diffupidx)
-                        self.NO3washoff[hh+1] = srfrunoffidx
-                        self.NO3infil[ll,hh+1] = subsrfleachingidx
-                        self.NO3diffusiondown[ll,hh+1] = diffaqdownidx
-                        ## update NO3 pool
-                        self.NO3_pool[ll,hh+1] = self.NO3_pool[ll,hh+1]-self.NO3washoff[hh+1]-\
-                                                    self.NO3infil[ll,hh+1]-self.NO3diffusiondown[ll,hh+1]
-                        ## get rid of rounding error
-                        self.NO3_pool[ll,hh+1] = np.maximum(self.NO3_pool[ll,hh+1],0.0)
+                        ## NO3 pool: previous step, nitrification, upward diffusion from the layer below,
+                        ## downward diffusion and leaching from the layer above
+                        NO3_pool_new = self.NO3_pool[ll,hh]+self.NH4nitrif[ll,hh+1]
+                        if ll < 2:
+                            NO3_pool_new = NO3_pool_new+self.NO3diffusionup[ll,hh]
+                        if ll > 0:
+                            NO3_pool_new = NO3_pool_new+self.NO3diffusiondown[ll-1,hh+1]+self.NO3infil[ll-1,hh+1]
+                        self.NO3_pool[ll,hh+1] = NO3_pool_new
+                        ## washoff, leaching and diffusion of NO3
+                        self.solute_transport('NO3',ll,hh,correction_diffaq,Rdiffsrfaq=Rdiffsrfaq,surfrunoffrate=surfrunoffrate,resist_div=f_DNO3)
                         ########################
                         ## soil water sim
                         ########################
@@ -1658,33 +1605,19 @@ class LAND_module:
                         ########################
                         ## NO3- sim
                         ########################
-                        ## NO3 pool
-                        self.NO3_pool[ll,hh+1] = self.NO3_pool[ll,hh]+self.NH4nitrif[ll,hh+1]+self.NO3diffusionup[ll,hh]+\
-                                                    self.NO3diffusiondown[ll-1,hh+1]+self.NO3infil[ll-1,hh+1]
-                        ## NO3 concentration
-                        self.NO3_amount[ll,hh+1] = N_concentration(mN=self.NO3_pool[ll,hh+1],zlayer=zlayers[ll],theta=self.theta[ll,hh+1])
-                        ## determining the potential of each flux
-                        NO3infilidx = subsurf_leaching(N_cnc=self.NO3_amount[ll,hh+1],
-                                                    qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## NO3 leaching
-                        NO3diffaqdownidx = N_diffusion(cnc1=self.NO3_amount[ll,hh+1],cnc2=self.NO3_amount[ll+1,hh],
-                                            resist=self.Rdiffaq[ll,hh+1]/f_DNO3)*timestep*3600  ## NO3 aqueous diffusion
-                        NO3diffaqdownidx = NO3diffaqdownidx * correction_diffaq
-                        NO3diffupidx = N_diffusion(cnc1=self.NO3_amount[ll,hh],cnc2=self.NO3_amount[ll-1,hh+1],
-                                            resist=self.Rdiffaq[ll-1,hh+1]/f_DNO3)*timestep*3600  ## NO3 aqueous diffusion
-                        NO3diffupidx = NO3diffupidx * correction_diffaq
+                        ## NO3 pool: previous step, nitrification, upward diffusion from the layer below,
+                        ## downward diffusion and leaching from the layer above
+                        NO3_pool_new = self.NO3_pool[ll,hh]+self.NH4nitrif[ll,hh+1]
+                        if ll < 2:
+                            NO3_pool_new = NO3_pool_new+self.NO3diffusionup[ll,hh]
+                        if ll > 0:
+                            NO3_pool_new = NO3_pool_new+self.NO3diffusiondown[ll-1,hh+1]+self.NO3infil[ll-1,hh+1]
+                        self.NO3_pool[ll,hh+1] = NO3_pool_new
+                        ## potential NO3 uptake by crops
                         NO3uptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
                                         temp=self.soil_temp[llidx,hh+1],uptake='no3',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        subsrfleachingidx,diffaqdownidx,diffaqupidx,uptakeidx = N_pathways(mN=self.NO3_pool[ll,hh+1],
-                                        flux1=NO3infilidx,flux2=NO3diffaqdownidx,flux3=NO3diffupidx,flux4=NO3uptakeidx)
-                        self.NO3infil[ll,hh+1] = subsrfleachingidx
-                        self.NO3diffusiondown[ll,hh+1] = diffaqdownidx
-                        self.NO3diffusionup[ll-1,hh+1] = diffaqupidx
-                        self.nitNuptake[ll-1,hh+1] = uptakeidx
-                        ## update NO3 pool
-                        self.NO3_pool[ll,hh+1] = self.NO3_pool[ll,hh+1]-self.NO3infil[ll,hh+1]-self.NO3diffusionup[ll-1,hh+1]-\
-                                                    self.NO3diffusiondown[ll,hh+1]-self.nitNuptake[ll-1,hh+1]
-                        ## get rid of rounding error
-                        self.NO3_pool[ll,hh+1] = np.maximum(self.NO3_pool[ll,hh+1],0.0)
+                        ## leaching, diffusion and uptake of NO3
+                        self.solute_transport('NO3',ll,hh,correction_diffaq,resist_div=f_DNO3,uptake=NO3uptakeidx)
                         ########################
                         ## soil water sim
                         ########################
@@ -1761,33 +1694,19 @@ class LAND_module:
                         ########################
                         ## NO3 sim
                         ########################
-                        ## NO3 pool
-                        self.NO3_pool[ll,hh+1] = self.NO3_pool[ll,hh]+self.NH4nitrif[ll,hh+1]+\
-                                                    self.NO3diffusiondown[ll-1,hh+1]+self.NO3infil[ll-1,hh+1]
-                        ## NO3 concentration
-                        self.NO3_amount[ll,hh+1] = N_concentration(mN=self.NO3_pool[ll,hh+1],zlayer=zlayers[ll],theta=self.theta[ll,hh+1])
-                        ## determining the potential of each flux
-                        NO3infilidx = subsurf_leaching(N_cnc=self.NO3_amount[ll,hh+1],
-                                                    qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## NO3 leaching
-                        NO3diffaqdownidx = N_diffusion(cnc1=self.NO3_amount[ll,hh+1],cnc2=0,
-                                            resist=self.Rdiffaq[ll,hh+1]/f_DNO3)*timestep*3600  ## NO3 aqueous diffusion
-                        NO3diffaqdownidx = NO3diffaqdownidx * correction_diffaq
-                        NO3diffupidx = N_diffusion(cnc1=self.NO3_amount[ll,hh],cnc2=self.NO3_amount[ll-1,hh+1],
-                                            resist=self.Rdiffaq[ll-1,hh+1]/f_DNO3)*timestep*3600  ## NO3 aqueous diffusion
-                        NO3diffupidx = NO3diffupidx * correction_diffaq
+                        ## NO3 pool: previous step, nitrification, upward diffusion from the layer below,
+                        ## downward diffusion and leaching from the layer above
+                        NO3_pool_new = self.NO3_pool[ll,hh]+self.NH4nitrif[ll,hh+1]
+                        if ll < 2:
+                            NO3_pool_new = NO3_pool_new+self.NO3diffusionup[ll,hh]
+                        if ll > 0:
+                            NO3_pool_new = NO3_pool_new+self.NO3diffusiondown[ll-1,hh+1]+self.NO3infil[ll-1,hh+1]
+                        self.NO3_pool[ll,hh+1] = NO3_pool_new
+                        ## potential NO3 uptake by crops
                         NO3uptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
                                         temp=self.soil_temp[llidx,hh+1],uptake='no3',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        subsrfleachingidx,diffaqdownidx,diffaqupidx,uptakeidx = N_pathways(mN=self.NO3_pool[ll,hh+1],
-                                        flux1=NO3infilidx,flux2=NO3diffaqdownidx,flux3=NO3diffupidx,flux4=NO3uptakeidx)
-                        self.NO3infil[ll,hh+1] = subsrfleachingidx
-                        self.NO3diffusiondown[ll,hh+1] = diffaqdownidx
-                        self.NO3diffusionup[ll-1,hh+1] = diffaqupidx
-                        self.nitNuptake[ll-1,hh+1] = uptakeidx
-                        ## update NO3 pool
-                        self.NO3_pool[ll,hh+1] = self.NO3_pool[ll,hh+1]-self.NO3infil[ll,hh+1]-self.NO3diffusionup[ll-1,hh+1]-\
-                                                    self.NO3diffusiondown[ll,hh+1]-self.nitNuptake[ll-1,hh+1]
-                        ## get rid of rounding error
-                        self.NO3_pool[ll,hh+1] = np.maximum(self.NO3_pool[ll,hh+1],0.0)
+                        ## leaching, diffusion and uptake of NO3
+                        self.solute_transport('NO3',ll,hh,correction_diffaq,resist_div=f_DNO3,uptake=NO3uptakeidx)
                         ########################
                         ## soil water sim
                         ########################
