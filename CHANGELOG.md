@@ -23,7 +23,7 @@ evaporation read as hourly values) and the EULER set-up.
 - **Domain and path settings from environment variables** ([#1](https://github.com/jjzwilliam/AMCLIM/pull/1)):
   `AMCLIM_INPUT_PATH`, `AMCLIM_OUTPUT_PATH`, `AMCLIM_YEAR`, `AMCLIM_NLAT`, `AMCLIM_NLON`,
   `AMCLIM_LAT_NORTH`, `AMCLIM_LON_WEST`. When they are not set, the model runs globally as before.
-- **Machine settings without editing the config** (Phase 3a): `AMCLIM_MACHINE` chooses the machine,
+- **Machine settings without editing the config** ([#5](https://github.com/jjzwilliam/AMCLIM/pull/5)): `AMCLIM_MACHINE` chooses the machine,
   and `CONFIG/machines.yaml` (see `CONFIG/machines.example.yaml`) adds or overrides machine paths.
 - **Version string** ([#2](https://github.com/jjzwilliam/AMCLIM/pull/2)): `AMCLIM_VERSION` in
   `CONFIG/config.py`, written as `model_version` into every output file.
@@ -43,7 +43,14 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
-- **PARAMETERS split by topic** (Phase 3a): `params_physics.py` (shared physics and chemistry),
+- **Shared transport in LAND** ([#7](https://github.com/jjzwilliam/AMCLIM/pull/7)): one
+  `solute_transport` step for urea and NO3 in the three soil layers and one `TAN_subsoil_step` for
+  TAN in the 2–7 and 7–14 cm layers replace eight copied blocks in `land_sim`. No change in results.
+- **One input layer** ([#6](https://github.com/jjzwilliam/AMCLIM/pull/6)): `MetReader` in
+  `INPUT/input.py` gives the hourly met data of a day to LAND, MMS and HOUSING; static input files
+  are read once per run (`open_static`); the 10-day minimum temperature for grazing is computed once.
+  No change in results.
+- **PARAMETERS split by topic** ([#5](https://github.com/jjzwilliam/AMCLIM/pull/5)): `params_physics.py` (shared physics and chemistry),
   `params_land.py` (soils and crops) and `params_livestock.py` (excretion, housing, storage).
   `MODULES/PARAMETERS.py` imports all three, so every name is still available from it.
 - Grid sizes and coordinates in the main scripts and modules come from `CONFIG` instead of
