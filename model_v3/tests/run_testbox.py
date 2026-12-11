@@ -1,0 +1,157 @@
+#!/usr/bin/env python
+"""Run AMCLIM on a test box (Phase 0 regression test of the v1.1 plan).
+
+Runs the model modules on a small cut-out of the inputs (made with tools/make_testbox.py)
+without MPI, in one process, and writes every daily output array of each case to
+<output-dir>/<case>.nc. Two runs (old code, new code) are then compared with
+tests/compare_outputs.py.
+
+Usage (from anywhere):
+
+    python tests/run_testbox.py --input-dir <testbox>/igp --output-dir <runs>/igp_ref --year 2010
+    python tests/run_testbox.py ... --cases chemfert:wheat:urea:surf grazing:BEEF_CATTLE:mixed
+
+Cases (default: the set for the box, see DEFAULT_CASES):
+    chemfert:<crop>:<ammonium|urea|nitrate>:<surf|disk|injection>
+    housing:<livestock key of AMCLIM-HOUSING-MMS-main.py, e.g. PIG1, POULTRY1, DAIRY_CATTLE>
+    manure:<livestock>:<prodsyst>:<mms_cat>:<liquid|solid>:<surf|disk|injection>
+        (needs the housing case of that livestock first, in the same output directory)
+    grazing:<livestock>:<grassland|mixed>
+
+The model reads its paths, year and grid size from environment variables set here
+(see CONFIG/config.py), so this script must set them before the model is imported.
+"""
+import argparse
+import glob
+import os
+import runpy
+import sys
+import time
+
+import numpy as np
+
+MODEL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+DEFAULT_CASES = {
+    "igp": ["chemfert:wheat:urea:surf", "chemfert:wheat:urea:disk", "chemfert:rice:urea:surf",
+            "chemfert:wheat:ammonium:surf"],
+    "nweurope": ["housing:PIG1", "housing:DAIRY_CATTLE",
+                 "manure:DAIRY_CATTLE:mixed:MMS_indoor:liquid:surf",
+                 "grazing:BEEF_CATTLE:mixed", "grazing:SHEEP:grassland"],
+}
+
+TECHS = {"surf", "disk", "injection"}
+
+
+def grid_of_box(input_dir):
+    """Size and first row/column labels of the box, from one of its soil files."""
+    import xarray as xr
+    f = sorted(glob.glob(os.path.join(input_dir, "soil_data", "*.nc")))[0]
+    with xr.open_dataset(f) as ds:
+        lat = [d for d in ds.dims if d.lower().startswith("lat")][0]
+        lon = [d for d in ds.dims if d.lower().startswith("lon")][0]
+        return ds.sizes[lat], ds.sizes[lon], float(ds[lat][0]), float(ds[lon][0])
+
+
+def save_outputs(obj, path, extra=None):
+    """Write every o_* array of a model object (and any extra arrays) to one netCDF file."""
+    import xarray as xr
+    data = {}
+    for name, val in sorted(vars(obj).items()):
+        if name.startswith("o_") and isinstance(val, np.ndarray) and val.ndim >= 1:
+            data[name] = (["d{}_{}".format(i, n) for i, n in enumerate(val.shape)], np.asarray(val, dtype="f8"))
+    for name, val in (extra or {}).items():
+        val = np.asarray(val, dtype="f8")
+        data[name] = (["d{}_{}".format(i, n) for i, n in enumerate(val.shape)], val)
+    xr.Dataset(data).to_netcdf(path)
+    return len(data)
+
+
+def land_inputs(CONFIG):
+    shape = (CONFIG.Days * 2, CONFIG.CONFIG_lats, CONFIG.CONFIG_lons)
+    z = lambda: np.zeros(shape)
+    return dict(manure_added=z(), urea_added=z(), UA_added=z(), avail_N_added=z(), resist_N_added=z(),
+                unavail_N_added=z(), TAN_added=z(), NO3_added=z(), water_added=z())
+
+
+def run_case(case, outdir):
+    import CONFIG.config as CONFIG
+    import MODULES.LAND as LAND
+    kind, *a = case.split(":")
+    out = os.path.join(outdir, case.replace(":", ".") + ".nc")
+    nlat = CONFIG.CONFIG_lats
+    if kind == "chemfert":
+        crop, fert, tech = a
+        assert tech in TECHS, tech
+        sim = LAND.LAND_module(prank=0, psize=nlat, fert_type="mineral", pH_value=7.0, **land_inputs(CONFIG))
+        sim.main(tech, crop, fert, 0, CONFIG.Days * 2, sim_type="base", output_stat=True, quality_check=True)
+        return save_outputs(sim, out)
+    if kind == "manure":
+        livestock, prodsyst, mmscat, phase, tech = a
+        manure_types = {"liquid": "slurry", "solid": "solid manure"}
+        sim = LAND.LAND_module(prank=0, psize=nlat, fert_type="manure", pH_value=LAND.pH_info[livestock],
+                               **land_inputs(CONFIG))
+        sim.main(tech, None, None, 0, CONFIG.Days * 2, manure_types[phase], livestock, prodsyst, mmscat, phase,
+                 sim_type="base", output_stat=True, quality_check=True)
+        return save_outputs(sim, out)
+    if kind == "grazing":
+        livestock, prodsyst = a
+        sim = LAND.LAND_module(prank=0, psize=nlat, fert_type="manure", pH_value=7.0, grazing=True,
+                               **land_inputs(CONFIG))
+        sim.grazing_main(livestock_name=livestock, production_system=prodsyst,
+                         start_day_idx=0, end_day_idx=CONFIG.Days, stat=True)
+        return save_outputs(sim, out)
+    if kind == "housing":
+        # run the housing + storage main script itself; it writes its own files to output_path
+        (livestock,) = a
+        argv = sys.argv
+        try:
+            sys.argv = ["AMCLIM-HOUSING-MMS-main.py", livestock]
+            runpy.run_path(os.path.join(MODEL_DIR, "AMCLIM-HOUSING-MMS-main.py"), run_name="__main__")
+        finally:
+            sys.argv = argv
+        return -1
+    raise ValueError("unknown case " + case)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--input-dir", required=True, help="one box of the cut-outs, e.g. testbox/igp")
+    ap.add_argument("--output-dir", required=True, help="where this run's outputs go (created)")
+    ap.add_argument("--year", type=int, default=2010)
+    ap.add_argument("--cases", nargs="+", help="cases to run (default: the box's DEFAULT_CASES)")
+    args = ap.parse_args()
+
+    box = os.path.basename(os.path.normpath(args.input_dir))
+    cases = args.cases or DEFAULT_CASES.get(box)
+    if not cases:
+        sys.exit("no default cases for box '{}': give --cases".format(box))
+    os.makedirs(args.output_dir, exist_ok=True)
+
+    nlat, nlon, lat0, lon0 = grid_of_box(args.input_dir)
+    os.environ.update(AMCLIM_INPUT_PATH=os.path.abspath(args.input_dir),
+                      AMCLIM_OUTPUT_PATH=os.path.abspath(args.output_dir),
+                      AMCLIM_YEAR=str(args.year), AMCLIM_NLAT=str(nlat), AMCLIM_NLON=str(nlon),
+                      AMCLIM_LAT_NORTH=str(lat0), AMCLIM_LON_WEST=str(lon0))
+    sys.path.insert(0, MODEL_DIR)
+    os.chdir(MODEL_DIR)
+    print("box {}: {} x {} cells, first row {}, first column {}, year {}".format(box, nlat, nlon, lat0, lon0, args.year))
+
+    failed = []
+    for case in cases:
+        t0 = time.time()
+        print("\n##### " + case, flush=True)
+        try:
+            n = run_case(case, args.output_dir)
+            print("##### {} done in {:.1f} min ({} arrays)".format(case, (time.time() - t0) / 60, n), flush=True)
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            failed.append(case)
+            print("##### {} FAILED: {}".format(case, exc), flush=True)
+    if failed:
+        sys.exit("failed cases: " + ", ".join(failed))
+
+
+if __name__ == "__main__":
+    main()

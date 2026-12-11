@@ -24,6 +24,12 @@ infile_path = CONFIG_inputpathdict[CONFIG_machine]
 output_path = CONFIG_outputpathdict[CONFIG_machine]
 
 sim_year = 2010
+
+## optional overrides from environment variables (used by the regression tests in tests/);
+## when they are not set, nothing changes
+infile_path = os.path.join(os.environ.get("AMCLIM_INPUT_PATH", infile_path), "")
+output_path = os.path.join(os.environ.get("AMCLIM_OUTPUT_PATH", output_path), "")
+sim_year = int(os.environ.get("AMCLIM_YEAR", sim_year))
 ## daily simulation or hourly simulation
 nhours = 24
 ## currently not consider leap year
@@ -36,9 +42,12 @@ timestep = 1
 CONFIG_dlat = 0.5
 CONFIG_dlon = 0.5
 
-## lat/lon dimensions
-CONFIG_lats = int(180.0/CONFIG_dlat)
-CONFIG_lons = int(360.0/CONFIG_dlon)
+## lat/lon dimensions; global by default, or a sub-domain (e.g. a test box) set by
+## AMCLIM_NLAT/AMCLIM_NLON and the labels of its first row/column, AMCLIM_LAT_NORTH/AMCLIM_LON_WEST
+CONFIG_lats = int(os.environ.get("AMCLIM_NLAT", int(180.0/CONFIG_dlat)))
+CONFIG_lons = int(os.environ.get("AMCLIM_NLON", int(360.0/CONFIG_dlon)))
+CONFIG_lat_north = float(os.environ.get("AMCLIM_LAT_NORTH", 90.0))
+CONFIG_lon_west = float(os.environ.get("AMCLIM_LON_WEST", -180.0))
 
 ## array dimensions;
 CONFIG_mtrx = (CONFIG_time,CONFIG_lats,CONFIG_lons)

@@ -1146,11 +1146,11 @@ class HOUSING_MODULE:
 
     ## in-situ storage: MMS[pit1, pit2, deeplitter, litter(poultry)]
     def sim_out(self,housing_type,insitu_storage=False,litter_management=False,output_stat=False):
-        nlat = int(180.0/CONFIG_dlat)
-        nlon = int(360.0/CONFIG_dlon)
+        nlat = CONFIG_lats
+        nlon = CONFIG_lons
         ntime = Days
-        lats = 90 - 0.5*np.arange(nlat)
-        lons = -180 + 0.5*np.arange(nlon)
+        lats = CONFIG_lat_north - CONFIG_dlat*np.arange(nlat)
+        lons = CONFIG_lon_west + CONFIG_dlon*np.arange(nlon)
         yearidx = str(sim_year)+'-01-01'
         times = pd.date_range(yearidx,periods=ntime)
 

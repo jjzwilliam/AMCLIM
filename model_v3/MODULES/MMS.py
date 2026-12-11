@@ -1140,11 +1140,11 @@ class MMS_module:
         self.TAN_pool[-1][self.winter_app_cal==dayidx]  = 0.0
     
     def sim_out(self,mms_cat,phase,N_frominsitu=False,output_stat=False):
-        nlat = int(180.0/CONFIG_dlat)
-        nlon = int(360.0/CONFIG_dlon)
+        nlat = CONFIG_lats
+        nlon = CONFIG_lons
         ntime = Days
-        lats = 90 - 0.5*np.arange(nlat)
-        lons = -180 + 0.5*np.arange(nlon)
+        lats = CONFIG_lat_north - CONFIG_dlat*np.arange(nlat)
+        lons = CONFIG_lon_west + CONFIG_dlon*np.arange(nlon)
         yearidx = str(sim_year)+'-01-01'
         times = pd.date_range(yearidx,periods=ntime)
         insitu = ''
@@ -1311,11 +1311,11 @@ class MMS_module:
         return
 
     def output_MMS_pathway(self,output_stat=False):
-        nlat = int(180.0/CONFIG_dlat)
-        nlon = int(360.0/CONFIG_dlon)
+        nlat = CONFIG_lats
+        nlon = CONFIG_lons
         ntime = Days
-        lats = 90 - 0.5*np.arange(nlat)
-        lons = -180 + 0.5*np.arange(nlon)
+        lats = CONFIG_lat_north - CONFIG_dlat*np.arange(nlat)
+        lons = CONFIG_lon_west + CONFIG_dlon*np.arange(nlon)
         yearidx = str(sim_year)+'-01-01'
         times = pd.date_range(yearidx,periods=ntime)
 
