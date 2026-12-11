@@ -1157,6 +1157,74 @@ class LAND_module:
         ## get rid of rounding error
         pool[ll,hh+1] = np.maximum(pool[ll,hh+1],0.0)
 
+    ## TAN in soil layer ll = 1 or 2 over one time step: pool inputs, nitrification, TAN and NH3
+    ## concentrations, leaching, aqueous and gaseous diffusion down and up, NH4 uptake by crops,
+    ## scaling to the pool and pool update. Returns the aqueous NH4 fraction and the dry-soil
+    ## correction for aqueous diffusion, which the NO3 step uses. As in v1.0 (no change in results).
+    def TAN_subsoil_step(self,ll,hh,llidx,TANprod,sim_pH,sim_ccH,Kd,crop_stage):
+        ########################
+        ## TAN sim
+        ########################
+        ## TAN pool
+        TAN_pool_new = self.TAN_pool[ll,hh]
+        if ll < 2:
+            TAN_pool_new = TAN_pool_new+self.TANdiffusionup[ll,hh]+self.NH3diffusionup[ll,hh]
+        self.TAN_pool[ll,hh+1] = TAN_pool_new+TANprod+\
+                                self.TANinfil[ll-1,hh+1]+self.TANdiffusiondown[ll-1,hh+1]+self.NH3diffusiondown[ll-1,hh+1]
+        ## fraction of aqueous NH4
+        fNH4 = frac_NH4(theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
+                        temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH,kd=Kd)
+        self.NH4nitrif[ll,hh+1] = TAN_nitrif(tan_pool=self.TAN_pool[ll,hh+1],temp=self.soil_temp[llidx,hh+1],
+                                    theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
+                                    pH=sim_pH,fert_type='mineral',frac_nh4=fNH4)*timestep*3600
+        ## subtracting chemical transformation
+        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh+1]-self.NH4nitrif[ll,hh+1]
+        ## TAN and NH3 concentration
+        KNH3 = NH3_par_coeff(temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH)
+        self.TAN_amount[ll,hh+1] = TAN_concentration(mtan=self.TAN_pool[ll,hh+1],zlayer=zlayers[ll],
+                                    theta_sat=self.soil_satmoist[llidx,hh+1],theta=self.theta[ll,hh+1],
+                                    knh3=KNH3,kd=Kd)
+        self.NH3_gas[ll,hh+1] = NH3_concentration(tan_cnc=self.TAN_amount[ll,hh+1],knh3=KNH3,
+                                theta_sat=self.soil_satmoist[llidx,hh+1],theta=self.theta[ll,hh+1])
+        ## determining the potential of each flux
+        TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[ll,hh+1],
+                                            qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## TAN infiltration/leaching
+        TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[ll,hh+1],cnc2=(self.TAN_amount[ll+1,hh] if ll < 2 else 0),
+                            resist=self.Rdiffaq[ll,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
+        correction_diffaq = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
+        TANdiffaqdownidx = TANdiffaqdownidx * correction_diffaq
+        NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[ll,hh+1],cnc2=(self.NH3_gas[ll+1,hh] if ll < 2 else 0),
+                            resist=self.Rdiffgas[ll,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
+        correction_diffgas = np.nan_to_num((self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1])/\
+                                                    (self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1]),posinf=0.0,neginf=0.0)
+        NH3diffgasdownidx = NH3diffgasdownidx*correction_diffgas
+        NH3diffgasupidx = N_diffusion(cnc1=self.NH3_gas[ll,hh],cnc2=self.NH3_gas[ll-1,hh+1],
+                            resist=self.Rdiffgas[ll-1,hh+1])*timestep*3600  ## NH3 gaseous upwards diffusion
+        ## v1.0: the upward diffusion fluxes are corrected for dry soil in the 7-14 cm layer only
+        if ll == 2:
+            NH3diffgasupidx = NH3diffgasupidx * correction_diffgas
+        TANdiffaqupidx = N_diffusion(cnc1=self.TAN_amount[ll,hh],cnc2=self.TAN_amount[ll-1,hh+1],
+                            resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600  ## TAN aqueous diffusion
+        if ll == 2:
+            TANdiffaqupidx = TANdiffaqupidx * correction_diffaq
+        TANuptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
+                        temp=self.soil_temp[llidx,hh+1],uptake='nh4',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
+        subsrfleachingidx,diffaqdownidx,diffgasdownidx,diffaqupidx,diffgasupidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[ll,hh+1],
+                flux1=TANinfilidx,flux2=TANdiffaqdownidx,flux3=NH3diffgasdownidx,flux4=TANdiffaqupidx,
+                flux5=NH3diffgasupidx,flux6=TANuptakeidx)
+        self.TANinfil[ll,hh+1] = subsrfleachingidx
+        self.TANdiffusiondown[ll,hh+1] = diffaqdownidx
+        self.NH3diffusiondown[ll,hh+1] = diffgasdownidx
+        self.TANdiffusionup[ll-1,hh+1] = diffaqupidx
+        self.NH3diffusionup[ll-1,hh+1] = diffgasupidx
+        self.ammNuptake[ll-1,hh+1] = uptakeidx
+        ## update TAN pool: subtracting all losses
+        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh+1]-self.TANdiffusionup[ll-1,hh+1]-self.NH3diffusionup[ll-1,hh+1]-\
+            self.TANinfil[ll,hh+1]-self.TANdiffusiondown[ll,hh+1]-self.NH3diffusiondown[ll,hh+1]-self.ammNuptake[ll-1,hh+1]
+        ## get rid of rounding error
+        self.TAN_pool[ll,hh+1] = np.maximum(self.TAN_pool[ll,hh+1],0.0)
+        return fNH4, correction_diffaq
+
     def land_sim(self,start_day_idx,end_day_idx,chem_fert_type,tech,manure_fert=False,manure_type=None,
                     crop=None,sim='base',stvar=False,st=False):
         ## soil clay, sand, silt fraction
@@ -1549,59 +1617,9 @@ class LAND_module:
 
                     elif ll == 1:
                         ########################
-                        ## TAN sim
+                        ## TAN sim (layers 1 and 2)
                         ########################
-                        ## TAN pool
-                        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh]+self.TANdiffusionup[ll,hh]+self.NH3diffusionup[ll,hh]+TANprod+\
-                                                self.TANinfil[ll-1,hh+1]+self.TANdiffusiondown[ll-1,hh+1]+self.NH3diffusiondown[ll-1,hh+1]
-                        ## fraction of aqueous NH4
-                        fNH4 = frac_NH4(theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
-                                        temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH,kd=Kd)
-                        self.NH4nitrif[ll,hh+1] = TAN_nitrif(tan_pool=self.TAN_pool[ll,hh+1],temp=self.soil_temp[llidx,hh+1],
-                                                    theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
-                                                    pH=sim_pH,fert_type='mineral',frac_nh4=fNH4)*timestep*3600
-                        ## subtracting chemical transformation
-                        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh+1]-self.NH4nitrif[ll,hh+1]
-                        ## TAN and NH3 concentration
-                        KNH3 = NH3_par_coeff(temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH)
-                        self.TAN_amount[ll,hh+1] = TAN_concentration(mtan=self.TAN_pool[ll,hh+1],zlayer=zlayers[ll],
-                                                    theta_sat=self.soil_satmoist[llidx,hh+1],theta=self.theta[ll,hh+1],
-                                                    knh3=KNH3,kd=Kd)
-                        self.NH3_gas[ll,hh+1] = NH3_concentration(tan_cnc=self.TAN_amount[ll,hh+1],knh3=KNH3,
-                                                theta_sat=self.soil_satmoist[llidx,hh+1],theta=self.theta[ll,hh+1])
-                        ## determining the potential of each flux
-                        TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[ll,hh+1],
-                                                            qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## TAN infiltration/leaching
-                        TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[ll,hh+1],cnc2=self.TAN_amount[ll+1,hh],
-                                            resist=self.Rdiffaq[ll,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                        correction_diffaq = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
-                        TANdiffaqdownidx = TANdiffaqdownidx * correction_diffaq
-                        NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[ll,hh+1],cnc2=self.NH3_gas[ll+1,hh],
-                                            resist=self.Rdiffgas[ll,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
-                        correction_diffgas = np.nan_to_num((self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1])/\
-                                                                    (self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1]),posinf=0.0,neginf=0.0)
-                        NH3diffgasdownidx = NH3diffgasdownidx*correction_diffgas
-                        NH3diffgasupidx = N_diffusion(cnc1=self.NH3_gas[ll,hh],cnc2=self.NH3_gas[ll-1,hh+1],
-                                            resist=self.Rdiffgas[ll-1,hh+1])*timestep*3600  ## NH3 gaseous upwards diffusion
-
-                        TANdiffaqupidx = N_diffusion(cnc1=self.TAN_amount[ll,hh],cnc2=self.TAN_amount[ll-1,hh+1],
-                                            resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600  ## TAN aqueous diffusion
-                        TANuptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
-                                        temp=self.soil_temp[llidx,hh+1],uptake='nh4',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        subsrfleachingidx,diffaqdownidx,diffgasdownidx,diffaqupidx,diffgasupidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[ll,hh+1],
-                                flux1=TANinfilidx,flux2=TANdiffaqdownidx,flux3=NH3diffgasdownidx,flux4=TANdiffaqupidx,
-                                flux5=NH3diffgasupidx,flux6=TANuptakeidx)
-                        self.TANinfil[ll,hh+1] = subsrfleachingidx
-                        self.TANdiffusiondown[ll,hh+1] = diffaqdownidx
-                        self.NH3diffusiondown[ll,hh+1] = diffgasdownidx
-                        self.TANdiffusionup[ll-1,hh+1] = diffaqupidx
-                        self.NH3diffusionup[ll-1,hh+1] = diffgasupidx
-                        self.ammNuptake[ll-1,hh+1] = uptakeidx
-                        ## update TAN pool: subtracting all losses
-                        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh+1]-self.TANdiffusionup[ll-1,hh+1]-self.NH3diffusionup[ll-1,hh+1]-\
-                            self.TANinfil[ll,hh+1]-self.TANdiffusiondown[ll,hh+1]-self.NH3diffusiondown[ll,hh+1]-self.ammNuptake[ll-1,hh+1]
-                        ## get rid of rounding error
-                        self.TAN_pool[ll,hh+1] = np.maximum(self.TAN_pool[ll,hh+1],0.0)
+                        fNH4, correction_diffaq = self.TAN_subsoil_step(ll,hh,llidx,TANprod,sim_pH,sim_ccH,Kd,crop_stage)
                         ########################
                         ## NO3- sim
                         ########################
@@ -1637,60 +1655,9 @@ class LAND_module:
 
                     elif ll == 2:
                         ########################
-                        ## TAN sim
+                        ## TAN sim (layers 1 and 2)
                         ########################
-                        ## TAN pool
-                        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh]+TANprod+self.TANinfil[ll-1,hh+1]+\
-                                                    self.TANdiffusiondown[ll-1,hh+1]+self.NH3diffusiondown[ll-1,hh+1]
-                        ## fraction of aqueous NH4
-                        fNH4 = frac_NH4(theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
-                                        temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH,kd=Kd)
-                        self.NH4nitrif[ll,hh+1] = TAN_nitrif(tan_pool=self.TAN_pool[ll,hh+1],temp=self.soil_temp[llidx,hh+1],
-                                                    theta=self.theta[ll,hh+1],theta_sat=self.soil_satmoist[llidx,hh+1],
-                                                    pH=sim_pH,fert_type='mineral',frac_nh4=fNH4)*timestep*3600
-                        ## subtracting chemical transformation
-                        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh+1]-self.NH4nitrif[ll,hh+1]
-                        ## TAN and NH3 concentration
-                        KNH3 = NH3_par_coeff(temp=self.soil_temp[llidx,hh+1],cncH=sim_ccH)
-                        self.TAN_amount[ll,hh+1] = TAN_concentration(mtan=self.TAN_pool[ll,hh+1],zlayer=zlayers[ll],
-                                                    theta_sat=self.soil_satmoist[llidx,hh+1],theta=self.theta[ll,hh+1],
-                                                    knh3=KNH3,kd=Kd)
-                        self.NH3_gas[ll,hh+1] = NH3_concentration(tan_cnc=self.TAN_amount[ll,hh+1],knh3=KNH3,
-                                                theta_sat=self.soil_satmoist[llidx,hh+1],theta=self.theta[ll,hh+1])
-                        ## determining the potential of each flux
-                        TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[ll,hh+1],
-                                                            qsubrunoff=self.drainagerate[ll,hh+1])*timestep*3600  ## TAN infiltration/leaching
-                        TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[ll,hh+1],cnc2=0,
-                                            resist=self.Rdiffaq[ll,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                        correction_diffaq = np.nan_to_num(self.theta[llidx,hh+1]/self.theta[llidx,hh+1],posinf=0.0,neginf=0.0)
-                        TANdiffaqdownidx = TANdiffaqdownidx * correction_diffaq
-                        NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[ll,hh+1],cnc2=0,
-                                            resist=self.Rdiffgas[ll,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
-                        correction_diffgas = np.nan_to_num((self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1])/\
-                                                                    (self.soil_satmoist[llidx,hh+1]-self.theta[llidx,hh+1]),posinf=0.0,neginf=0.0)
-                        NH3diffgasdownidx = NH3diffgasdownidx*correction_diffgas
-                        NH3diffgasupidx = N_diffusion(cnc1=self.NH3_gas[ll,hh],cnc2=self.NH3_gas[ll-1,hh+1],
-                                            resist=self.Rdiffgas[ll-1,hh+1])*timestep*3600  ## NH3 gaseous upwards diffusion
-                        NH3diffgasupidx = NH3diffgasupidx * correction_diffgas
-                        TANdiffaqupidx = N_diffusion(cnc1=self.TAN_amount[ll,hh],cnc2=self.TAN_amount[ll-1,hh+1],
-                                            resist=self.Rdiffaq[ll-1,hh+1])*timestep*3600  ## TAN aqueous diffusion
-                        TANdiffaqupidx = TANdiffaqupidx * correction_diffaq
-                        TANuptakeidx = plant_N_uptake(mNH4=self.TAN_pool[ll,hh+1]*fNH4,mNO3=self.NO3_pool[ll,hh],
-                                        temp=self.soil_temp[llidx,hh+1],uptake='nh4',crop_stageidx=crop_stage)*timestep*3600  ## N uptake
-                        subsrfleachingidx,diffaqdownidx,diffgasdownidx,diffaqupidx,diffgasupidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[ll,hh+1],
-                                flux1=TANinfilidx,flux2=TANdiffaqdownidx,flux3=NH3diffgasdownidx,flux4=TANdiffaqupidx,
-                                flux5=NH3diffgasupidx,flux6=TANuptakeidx)
-                        self.TANinfil[ll,hh+1] = subsrfleachingidx
-                        self.TANdiffusiondown[ll,hh+1] = diffaqdownidx
-                        self.NH3diffusiondown[ll,hh+1] = diffgasdownidx
-                        self.TANdiffusionup[ll-1,hh+1] = diffaqupidx
-                        self.NH3diffusionup[ll-1,hh+1] = diffgasupidx
-                        self.ammNuptake[ll-1,hh+1] = uptakeidx
-                        ## update TAN pool: subtracting all losses
-                        self.TAN_pool[ll,hh+1] = self.TAN_pool[ll,hh+1]-self.TANdiffusionup[ll-1,hh+1]-self.NH3diffusionup[ll-1,hh+1]-\
-                            self.TANinfil[ll,hh+1]-self.TANdiffusiondown[ll,hh+1]-self.NH3diffusiondown[ll,hh+1]-self.ammNuptake[ll-1,hh+1]
-                        ## get rid of rounding error
-                        self.TAN_pool[ll,hh+1] = np.maximum(self.TAN_pool[ll,hh+1],0.0)
+                        fNH4, correction_diffaq = self.TAN_subsoil_step(ll,hh,llidx,TANprod,sim_pH,sim_ccH,Kd,crop_stage)
                         ########################
                         ## NO3 sim
                         ########################
