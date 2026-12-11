@@ -394,12 +394,11 @@ class HOUSING_MODULE:
 
     ## housing environmental conditions; and diagnostic variables
     def sim_env(self,house_env,housing_type,dayidx):
-        if dayidx >= Days:
-            dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
-        hhidx = dayidx*24
-        temp_data = temp_file.t2m[hhidx:hhidx+24] - 273.15
-        rhum_data = rhum_file.rhum2m[hhidx:hhidx+24]
-        wind_data = wind_file.wind10m[hhidx:hhidx+24]
+        ## hourly met data of the day, all rows
+        met = MetReader()
+        temp_data = met.hourly("t2m",dayidx) - 273.15
+        rhum_data = met.hourly("rhum2m",dayidx)
+        wind_data = met.hourly("wind10m",dayidx)
         ## housing environmental conditions
         if house_env.lower() == 'enclosed':
             self.T_sim[1:], self.u_sim[1:], self.RH_sim[1:] = housing_env(temp_data,rhum_data,self.livestock,self.production_system)
@@ -1241,11 +1240,8 @@ class HOUSING_MODULE:
         else:
             self.floor_area = self.housing_area*(1.0-(self.f_housing_litter*(1.0-self.f_loss-self.f_sold)))
         if self.production_system == "mixed":
-            tempmin = temp_file.t2m.resample(time="D").min()
-            tempmin10d = tempmin.rolling(time=10).mean().values 
-            ## drop nan values due to dataarray rolling
-            for dd in np.arange(0,10):
-                tempmin10d[dd] = tempmin10d[-1] + dd*(tempmin10d[10] - tempmin10d[-1])/10
+            ## 10-day running mean of daily minimum 2m temperature (K)
+            tempmin10d = tempmin10d_running()
             ## IMPORTANT: kelvin to degC
             self.tempmin10d_avg[:] = tempmin10d - 273.15
             ## grazing index: when temp indicator > 10 degC
@@ -1281,11 +1277,8 @@ class HOUSING_MODULE:
         else:
             self.floor_area = self.housing_area*(1.0-(self.f_housing_litter*(1.0-self.f_loss-self.f_sold)))
         if self.production_system == "mixed":
-            tempmin = temp_file.t2m.resample(time="D").min()
-            tempmin10d = tempmin.rolling(time=10).mean().values 
-            ## drop nan values due to dataarray rolling
-            for dd in np.arange(0,10):
-                tempmin10d[dd] = tempmin10d[-1] + dd*(tempmin10d[10] - tempmin10d[-1])/10
+            ## 10-day running mean of daily minimum 2m temperature (K)
+            tempmin10d = tempmin10d_running()
             ## IMPORTANT: kelvin to degC
             self.tempmin10d_avg[:] = tempmin10d - 273.15
             ## grazing index: when temp indicator > 10 degC
