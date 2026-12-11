@@ -1,0 +1,7 @@
+## Machines file for AMCLIM (v1.1). Copy to CONFIG/machines.yaml (not tracked by git), or point
+## AMCLIM_MACHINES_FILE to it, then choose a machine with AMCLIM_MACHINE=<name>.
+## Entries here add machines or override the built-in ones (JASMIN, ARCHER, EULER in config.py).
+## Paths end with a slash.
+MYLAPTOP:
+  input: /home/me/AMCLIM/input_files/
+  output: /home/me/AMCLIM/outputs/output_ncfiles/

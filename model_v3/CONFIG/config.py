@@ -6,8 +6,9 @@ from pathlib import Path
 ## model version, written into every output file
 AMCLIM_VERSION = "1.1.0-dev"
 
-## specify CONFIG_machine: JASMIN, ARCHER, EULER (met data must be hourly)
-CONFIG_machine = 'EULER'
+## machine (input and output paths): JASMIN, ARCHER, EULER, or one added in a machines file (see below);
+## set by the environment variable AMCLIM_MACHINE, otherwise the default here (met data must be hourly)
+CONFIG_machine = os.environ.get("AMCLIM_MACHINE", 'EULER')
 
 CONFIG_inputpathdict = {
         "JASMIN": '/gws/nopw/j04/macaque/JJz/jjz_virtual_env/working_directory/new_AMCLIM/AMCLIM/input_files/',
@@ -20,6 +21,24 @@ CONFIG_outputpathdict = {
         "ARCHER": '/work/n02/n02/jjz/working_dir/AMCLIM/outputs/output_ncfiles/',
         "EULER": '/cluster/work/winkel/JJz/PhD/AMCLIM/outputs/output_ncfiles/'
 }
+
+## optional machines file (YAML) that adds or overrides machines without editing this file:
+## CONFIG/machines.yaml, or the file named by AMCLIM_MACHINES_FILE (see CONFIG/machines.example.yaml)
+def _read_machines_file(path):
+    if not os.path.isfile(path):
+        return
+    import yaml
+    with open(path) as fyaml:
+        machines = yaml.safe_load(fyaml) or {}
+    for machine, paths in machines.items():
+        CONFIG_inputpathdict[machine] = paths["input"]
+        CONFIG_outputpathdict[machine] = paths["output"]
+
+_read_machines_file(os.environ.get("AMCLIM_MACHINES_FILE",
+                    os.path.join(os.path.dirname(os.path.abspath(__file__)), "machines.yaml")))
+if CONFIG_machine not in CONFIG_inputpathdict:
+    raise ValueError("Unknown machine '"+str(CONFIG_machine)+"': set AMCLIM_MACHINE to one of "+
+                     str(sorted(CONFIG_inputpathdict))+" or add it to CONFIG/machines.yaml")
 
 infile_path = CONFIG_inputpathdict[CONFIG_machine]
 output_path = CONFIG_outputpathdict[CONFIG_machine]
