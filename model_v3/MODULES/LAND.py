@@ -75,15 +75,39 @@ frac_FYM = 0.5
 ## grazing span days
 grazing_span = 60
 
+## Where N is applied, over the whole grid [lat,lon]: used to give the MPI ranks bands with about the same
+## number of active cells (MODULES/BANDS.py). Only the band edges depend on these maps, not the results.
+def chemfert_active_map(crop):
+    fertds = open_static(infile_path+crop_data_path+crop+cropfileformat)
+    return np.nan_to_num(fertds.TotalN.sel(year=sim_year).values) > 0
+
+def manure_active_map(livestock_name,production_system,mms_cat,phase):
+    manureds = open_ds(output_path+livestock_name+'.'+production_system+'.'+mms_cat+'.'+phase+\
+                            '.'+str(sim_year)+'.manureapp.nc')
+    total = sum(np.nan_to_num(manureds[var].values) for var in manureds.data_vars if not var.endswith('_water'))
+    return total > 0
+
+def grazing_active_map(livestock_name,production_system):
+    livestockds = open_static(infile_path+animal_data_path+CONFIG_animal_file_dict[livestock_name])
+    ## lvl idx 1 is the [Mixed] production system, 0 grassland (as in grazing_sim)
+    lvl = 1 if production_system == "mixed" else 0
+    return np.nan_to_num(livestockds['Excreted_N'][lvl].values) > 0
+
 class LAND_module:
+    ## rows=(first, last+1): the latitude rows of this rank (MODULES/BANDS.py); without it, the band of
+    ## psize rows number prank, as before
     def __init__(self,prank,psize,fert_type,manure_added,urea_added,UA_added,avail_N_added,resist_N_added,unavail_N_added,\
-    TAN_added,NO3_added,water_added,pH_value,grazing=False):
+    TAN_added,NO3_added,water_added,pH_value,grazing=False,rows=None):
         
         print('LAND Module - current fertilizer application is: '+str(fert_type))
 
         ## lat idx for parallelization
-        self.plat1 = prank*psize
-        self.plat2 = (prank+1)*psize
+        if rows is not None:
+            self.plat1,self.plat2 = rows
+            psize = self.plat2-self.plat1
+        else:
+            self.plat1 = prank*psize
+            self.plat2 = (prank+1)*psize
 
         
         ## array shape [lats,lons]
