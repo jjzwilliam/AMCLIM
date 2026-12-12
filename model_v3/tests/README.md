@@ -58,7 +58,7 @@ The main scripts need MPI. To run one on a box in a single process, put the stan
 cd model_v3
 AMCLIM_INPUT_PATH=<testbox>/igp AMCLIM_OUTPUT_PATH=<runs>/main_igp AMCLIM_YEAR=2010 \
 AMCLIM_NLAT=10 AMCLIM_NLON=12 AMCLIM_LAT_NORTH=33.0 AMCLIM_LON_WEST=70.0 \
-PYTHONPATH=tests/mpi_stub python AMCLIM-LAND-chemfert-main.py wheat
+PYTHONPATH=tests/mpi_stub python amclim_run.py chemfert --crops wheat
 ```
 
 ## Urease scheme

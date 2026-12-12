@@ -13,7 +13,7 @@ Usage (from anywhere):
 
 Cases (default: the set for the box, see DEFAULT_CASES):
     chemfert:<crop>:<ammonium|urea|nitrate>:<surf|disk|injection>
-    housing:<livestock key of AMCLIM-HOUSING-MMS-main.py, e.g. PIG1, POULTRY1, DAIRY_CATTLE>
+    housing:<livestock key of amclim_run.py housing, e.g. PIG1, POULTRY1, DAIRY_CATTLE>
     manure:<livestock>:<prodsyst>:<mms_cat>:<liquid|solid>:<surf|disk|injection>
         (needs the housing case of that livestock first, in the same output directory)
     grazing:<livestock>:<grassland|mixed>
@@ -24,7 +24,6 @@ The model reads its paths, year and grid size from environment variables set her
 import argparse
 import glob
 import os
-import runpy
 import sys
 import time
 
@@ -102,14 +101,10 @@ def run_case(case, outdir):
                          start_day_idx=0, end_day_idx=CONFIG.Days, stat=True)
         return save_outputs(sim, out)
     if kind == "housing":
-        # run the housing + storage main script itself; it writes its own files to output_path
+        # run housing + storage as amclim_run.py does; it writes its own files to output_path
         (livestock,) = a
-        argv = sys.argv
-        try:
-            sys.argv = ["AMCLIM-HOUSING-MMS-main.py", livestock]
-            runpy.run_path(os.path.join(MODEL_DIR, "AMCLIM-HOUSING-MMS-main.py"), run_name="__main__")
-        finally:
-            sys.argv = argv
+        import amclim_run
+        amclim_run.run_housing(livestock)
         return -1
     raise ValueError("unknown case " + case)
 

@@ -43,6 +43,11 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
+- **One run script** (Phase 3d): `amclim_run.py chemfert|manure|grazing|housing ...` runs every
+  module; `MODULES/OUTPUT.py` (`write_output`) gathers and writes the daily fields for all LAND runs,
+  replacing the copied gather/write blocks; housing and storage cases are a table instead of 14
+  copied branches. The old main scripts call `amclim_run.py`, so job scripts keep working. Output
+  files are the same (only the extra spaces in the `description` attribute are gone).
 - **Shared transport in LAND** ([#7](https://github.com/jjzwilliam/AMCLIM/pull/7)): one
   `solute_transport` step for urea and NO3 in the three soil layers and one `TAN_subsoil_step` for
   TAN in the 2–7 and 7–14 cm layers replace eight copied blocks in `land_sim`. No change in results.
