@@ -32,6 +32,12 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Fixed (results change)
 
+- **Dry-soil corrections in the subsoil** (Phase 3 fix). When a soil layer is too dry, LAND limits
+  diffusion of TAN, NH3 gas and urea between layers. These limits used the moisture of the ERA5 level
+  (`theta[llidx]`), so the 0–2 and 2–7 cm layers shared one value; they now use the layer's own
+  moisture `theta[ll]`, like the transport they correct. Upward TAN and NH3 diffusion out of the
+  2–7 cm layer is now limited too (before, only the 7–14 cm layer was). On the test boxes, domain NH3
+  changes by less than 0.002% and NH3 per cell by at most 0.04%.
 - **Urea hydrolysis moisture** ([#3](https://github.com/jjzwilliam/AMCLIM/pull/3)). Hydrolysis in the
   2–7 cm and 7–14 cm layers used the moisture of the layer above. It now uses the layer's own
   moisture `theta[ll]`, like nitrification. On the IGP test box, NH3 from urea changes by +1.3%
@@ -43,7 +49,7 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
-- **One run script** (Phase 3d): `amclim_run.py chemfert|manure|grazing|housing ...` runs every
+- **One run script** ([#8](https://github.com/jjzwilliam/AMCLIM/pull/8)): `amclim_run.py chemfert|manure|grazing|housing ...` runs every
   module; `MODULES/OUTPUT.py` (`write_output`) gathers and writes the daily fields for all LAND runs,
   replacing the copied gather/write blocks; housing and storage cases are a table instead of 14
   copied branches. The old main scripts call `amclim_run.py`, so job scripts keep working. Output
