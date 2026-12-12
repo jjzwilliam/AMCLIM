@@ -32,7 +32,15 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Fixed (results change)
 
-- **Dry-soil corrections in the subsoil** (Phase 3 fix). When a soil layer is too dry, LAND limits
+- **Grazing spots start clean** (Phase 4 fix). The grazing scheme simulates each day's urine and dung
+  deposit as its own spot for 60 days. Three things leaked from one spot into the next: the FYM manure
+  mass (never reset, so it grew with every spot), the manure water pools, and the urine-patch soil
+  moisture. They are now reset on the deposit day (urine-patch moisture to that day's soil moisture).
+  Within a spot, dung now builds up in its own pool (it was added to a pool grazing never fills), and
+  the manure water carries over from one hour to the next across midnight (it restarted at 0 each
+  day). On the NW Europe test box, grazing NH3 falls by 15% (beef cattle) and 10% (sheep): NH3 from
+  FYM falls by about 80%, NH3 from dung pats more than doubles, and urine-patch NH3 is unchanged.
+- **Dry-soil corrections in the subsoil** ([#9](https://github.com/jjzwilliam/AMCLIM/pull/9)). When a soil layer is too dry, LAND limits
   diffusion of TAN, NH3 gas and urea between layers. These limits used the moisture of the ERA5 level
   (`theta[llidx]`), so the 0–2 and 2–7 cm layers shared one value; they now use the layer's own
   moisture `theta[ll]`, like the transport they correct. Upward TAN and NH3 diffusion out of the
@@ -49,7 +57,7 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
-- **Less memory and time per rank** (Phase 4a). LAND builds the fertiliser timing, soil pH and
+- **Less memory and time per rank** ([#10](https://github.com/jjzwilliam/AMCLIM/pull/10)). LAND builds the fertiliser timing, soil pH and
   grazing-temperature arrays for the rank's latitude band only, not for the whole globe (in a global
   run each was a 730 × 360 × 720 array of 1.5 GB in every rank); the soil pH after application is six
   shifted assignments instead of a loop over all days; the flux limiter and other hourly helpers skip
