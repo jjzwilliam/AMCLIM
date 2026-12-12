@@ -60,7 +60,7 @@ evaporation read as hourly values) and the EULER set-up.
 - **Grazing spots simulated together** (Phase 4b). The 60 spots that are alive on a day (one per
   deposit day) are one extra array dimension, so a grazing run goes through the days and hours once
   instead of once per spot. Results are the same as before to round-off (relative difference below
-  1e-10). On the NW Europe test box a beef cattle run takes 71 s instead of 1149 s; peak memory goes
+  1e-10). On the NW Europe test box a beef cattle run takes 66 s instead of 843 s; peak memory goes
   from 254 MB to 379 MB, about 1 MB more per grid cell. `CONFIG_grazing_spots_per_pass` (environment
   variable `AMCLIM_GRAZING_SPOTS_PER_PASS`) runs the spots in passes of that many to use less memory;
   0, the default, runs all of them together.
