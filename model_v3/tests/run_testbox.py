@@ -18,7 +18,8 @@ Cases (default: the set for the box, see DEFAULT_CASES):
         (needs the housing case of that livestock first, in the same output directory)
     grazing:<livestock>:<grassland|mixed>
 
---bands N runs each LAND case as N latitude bands (as N MPI ranks would) and joins the outputs.
+--bands N runs each LAND case as N latitude bands (as N MPI ranks would) and joins the outputs;
+--balance sizes the bands by active cells, as amclim_run.py does.
 Gap-filled met values use the mean of the band, so compare a banded run with a banded run.
 
 The model reads its paths, year and grid size from environment variables set here
@@ -79,54 +80,61 @@ def land_inputs(CONFIG, psize=None):
 
 class _Stitched:
     """o_* arrays of several latitude-band runs joined along the latitude axis (axis 1)."""
-    def __init__(self, sims, psize):
+    def __init__(self, sims):
+        def rows(sim): return sim.plat2 - sim.plat1
         for name in vars(sims[0]):
             val = getattr(sims[0], name)
-            if name.startswith("o_") and isinstance(val, np.ndarray) and val.ndim >= 2 and val.shape[1] == psize:
+            if name.startswith("o_") and isinstance(val, np.ndarray) and val.ndim >= 2 and val.shape[1] == rows(sims[0]):
                 setattr(self, name, np.concatenate([getattr(s, name) for s in sims], axis=1))
 
 
-def run_case(case, outdir, bands=1):
+def run_case(case, outdir, bands=1, balance=False):
     import CONFIG.config as CONFIG
     import MODULES.LAND as LAND
+    from MODULES.BANDS import even_bands, balanced_bands
     kind, *a = case.split(":")
     out = os.path.join(outdir, case.replace(":", ".") + ".nc")
     nlat = CONFIG.CONFIG_lats
-    assert nlat % bands == 0, "--bands must divide the number of rows ({})".format(nlat)
-    psize = nlat // bands
 
-    def banded(run_one):
+    def banded(run_one, active=None):
         # one run per latitude band, as the MPI ranks do; joined for the comparison
-        sims = [run_one(prank) for prank in range(bands)]
-        return sims[0] if bands == 1 else _Stitched(sims, psize)
+        rows = balanced_bands(active, bands) if balance and active is not None else even_bands(nlat, bands)
+        if bands > 1:
+            print("Rows of the bands:", rows)
+        sims = [run_one(prank, rr) for prank, rr in enumerate(rows)]
+        return sims[0] if bands == 1 else _Stitched(sims)
 
     if kind == "chemfert":
         crop, fert, tech = a
         assert tech in TECHS, tech
-        def one(prank):
-            sim = LAND.LAND_module(prank=prank, psize=psize, fert_type="mineral", pH_value=7.0, **land_inputs(CONFIG, psize))
+        def one(prank, rows):
+            psize = rows[1] - rows[0]
+            sim = LAND.LAND_module(prank=prank, psize=psize, rows=rows, fert_type="mineral", pH_value=7.0,
+                                   **land_inputs(CONFIG, psize))
             sim.main(tech, crop, fert, 0, CONFIG.Days * 2, sim_type="base", output_stat=True, quality_check=True)
             return sim
-        return save_outputs(banded(one), out)
+        return save_outputs(banded(one, LAND.chemfert_active_map(crop)), out)
     if kind == "manure":
         livestock, prodsyst, mmscat, phase, tech = a
         manure_types = {"liquid": "slurry", "solid": "solid manure"}
-        def one(prank):
-            sim = LAND.LAND_module(prank=prank, psize=psize, fert_type="manure", pH_value=LAND.pH_info[livestock],
-                                   **land_inputs(CONFIG, psize))
+        def one(prank, rows):
+            psize = rows[1] - rows[0]
+            sim = LAND.LAND_module(prank=prank, psize=psize, rows=rows, fert_type="manure",
+                                   pH_value=LAND.pH_info[livestock], **land_inputs(CONFIG, psize))
             sim.main(tech, None, None, 0, CONFIG.Days * 2, manure_types[phase], livestock, prodsyst, mmscat, phase,
                      sim_type="base", output_stat=True, quality_check=True)
             return sim
-        return save_outputs(banded(one), out)
+        return save_outputs(banded(one, LAND.manure_active_map(livestock, prodsyst, mmscat, phase)), out)
     if kind == "grazing":
         livestock, prodsyst = a
-        def one(prank):
-            sim = LAND.LAND_module(prank=prank, psize=psize, fert_type="manure", pH_value=7.0, grazing=True,
-                                   **land_inputs(CONFIG, psize))
+        def one(prank, rows):
+            psize = rows[1] - rows[0]
+            sim = LAND.LAND_module(prank=prank, psize=psize, rows=rows, fert_type="manure", pH_value=7.0,
+                                   grazing=True, **land_inputs(CONFIG, psize))
             sim.grazing_main(livestock_name=livestock, production_system=prodsyst,
                              start_day_idx=0, end_day_idx=CONFIG.Days, stat=True)
             return sim
-        return save_outputs(banded(one), out)
+        return save_outputs(banded(one, LAND.grazing_active_map(livestock, prodsyst)), out)
     if kind == "housing":
         # run housing + storage as amclim_run.py does; it writes its own files to output_path
         (livestock,) = a
@@ -144,6 +152,8 @@ def main():
     ap.add_argument("--cases", nargs="+", help="cases to run (default: the box's DEFAULT_CASES)")
     ap.add_argument("--bands", type=int, default=1,
                     help="run each LAND case as this many latitude bands, as the MPI ranks do, and join them")
+    ap.add_argument("--balance", action="store_true",
+                    help="with --bands: bands with about the same number of active cells (MODULES/BANDS.py)")
     args = ap.parse_args()
 
     box = os.path.basename(os.path.normpath(args.input_dir))
@@ -166,7 +176,7 @@ def main():
         t0 = time.time()
         print("\n##### " + case, flush=True)
         try:
-            n = run_case(case, args.output_dir, args.bands)
+            n = run_case(case, args.output_dir, args.bands, args.balance)
             print("##### {} done in {:.1f} min ({} arrays)".format(case, (time.time() - t0) / 60, n), flush=True)
         except Exception as exc:
             import traceback

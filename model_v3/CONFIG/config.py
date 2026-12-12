@@ -56,6 +56,15 @@ sim_year = int(os.environ.get("AMCLIM_YEAR", sim_year))
 ## Can also be switched on with the environment variable AMCLIM_UREASE=1.
 CONFIG_urease = False
 CONFIG_urease = os.environ.get("AMCLIM_UREASE", str(CONFIG_urease)).strip().lower() in ("1", "true", "yes", "on")
+## LAND: compute only the cells of a rank's band where N is applied (fertiliser, manure or grazing
+## excreta). Outputs are the same as a run over every cell, except the urease factor M, which is NaN
+## in cells with no N applied. False: every cell of the band, as before. Environment variable
+## AMCLIM_ACTIVE_CELLS=0 switches it off.
+CONFIG_active_cells = os.environ.get("AMCLIM_ACTIVE_CELLS", "1").strip().lower() in ("1", "true", "yes", "on")
+## MPI: give each rank a band of rows with about the same number of active cells (MODULES/BANDS.py),
+## instead of bands of equal size. Needs CONFIG_active_cells. Results are the same either way.
+## Environment variable AMCLIM_BALANCE_BANDS=0 switches it off.
+CONFIG_balance_bands = os.environ.get("AMCLIM_BALANCE_BANDS", "1").strip().lower() in ("1", "true", "yes", "on")
 ## grazing: deposit days (spots) simulated together in one pass over the days. 0 means all of them,
 ## which reads the met data least often; memory for the spot arrays grows with min(this, 60), about
 ## 1 MB per grid cell at 60, so a smaller value (e.g. 15) lowers memory per rank for a few more reads

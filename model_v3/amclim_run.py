@@ -34,6 +34,16 @@ def _mpi():
     return MPI.COMM_WORLD
 
 
+## the latitude rows (first, last+1) of this rank; balanced by the active map when it is given and the
+## CONFIG switches allow it (MODULES/BANDS.py)
+def _rank_rows(comm, active=None):
+    from MODULES.BANDS import rank_bands
+    bands = rank_bands(comm.Get_size(), active)
+    if comm.Get_rank() == 0:
+        print("Rows of the ranks:", bands)
+    return bands[comm.Get_rank()]
+
+
 def _land_module(band, fert_type, pH_value, grazing=False):
     import MODULES.LAND as LAND
     arr = (2*CONFIG.Days, band, CONFIG.CONFIG_lons)
@@ -67,14 +77,16 @@ def run_chemfert(crops, ferts, methods):
     import MODULES.LAND as LAND
     from MODULES.OUTPUT import OutputField, write_output
     comm = _mpi()
-    band = int(CONFIG.CONFIG_lats/comm.Get_size())
     sim = 'urease' if CONFIG.CONFIG_urease else 'base'
     start = time.time()
     print("Year of study:", CONFIG.sim_year)
     for fert in ferts:
         for crop in crops:
+            rows = _rank_rows(comm, LAND.chemfert_active_map(crop))
+            band = rows[1]-rows[0]
             for tech in methods:
-                model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, **_land_module(band, 'mineral', 7.0))
+                model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, rows=rows,
+                                         **_land_module(band, 'mineral', 7.0))
                 model.main(tech, crop, fert, 0, CONFIG.Days*2, sim_type='base', output_stat=True, quality_check=True)
                 print("=======================================================")
                 print(crop, "Rank:", comm.Get_rank(), "sim time:", np.round((time.time()-start)/60, decimals=2), "mins")
@@ -105,15 +117,16 @@ def run_manure(livestock_key, methods):
     print(livestock, prodsyst)
     manure_types = {"liquid": "slurry", "solid": "solid manure"}
     comm = _mpi()
-    band = int(CONFIG.CONFIG_lats/comm.Get_size())
     start = time.time()
     print("Year of study:", CONFIG.sim_year)
     comm.Barrier()
     mmscats = manure_mms_cats(livestock)
     for phase in ["liquid", "solid"]:
         for mmscat in mmscats[phase]:
+            rows = _rank_rows(comm, LAND.manure_active_map(livestock, prodsyst, mmscat, phase))
+            band = rows[1]-rows[0]
             for tech in methods:
-                model = LAND.LAND_module(prank=comm.Get_rank(), psize=band,
+                model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, rows=rows,
                                          **_land_module(band, 'manure', LAND.pH_info[livestock]))
                 model.main(tech, None, None, 0, 2*CONFIG.Days, manure_types[phase], livestock, prodsyst,
                            mmscat, phase, sim_type='base', output_stat=True, quality_check=True)
@@ -130,13 +143,15 @@ def run_grazing(livestock, prodsysts):
     import MODULES.LAND as LAND
     from MODULES.OUTPUT import OutputField as F, write_output
     comm = _mpi()
-    band = int(CONFIG.CONFIG_lats/comm.Get_size())
     start = time.time()
     print("Year of study:", CONFIG.sim_year)
     comm.Barrier()
     for prodsyst in prodsysts:
         print(prodsyst)
-        model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, **_land_module(band, 'manure', 7.0, grazing=True))
+        rows = _rank_rows(comm, LAND.grazing_active_map(livestock, prodsyst))
+        band = rows[1]-rows[0]
+        model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, rows=rows,
+                                 **_land_module(band, 'manure', 7.0, grazing=True))
         model.grazing_main(livestock_name=livestock, production_system=prodsyst,
                            start_day_idx=0, end_day_idx=CONFIG.Days, stat=True)
         comm.Barrier()

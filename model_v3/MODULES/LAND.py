@@ -75,19 +75,46 @@ frac_FYM = 0.5
 ## grazing span days
 grazing_span = 60
 
+## Where N is applied, over the whole grid [lat,lon]: used to give the MPI ranks bands with about the same
+## number of active cells (MODULES/BANDS.py). Only the band edges depend on these maps, not the results.
+def chemfert_active_map(crop):
+    fertds = open_static(infile_path+crop_data_path+crop+cropfileformat)
+    return np.nan_to_num(fertds.TotalN.sel(year=sim_year).values) > 0
+
+def manure_active_map(livestock_name,production_system,mms_cat,phase):
+    manureds = open_ds(output_path+livestock_name+'.'+production_system+'.'+mms_cat+'.'+phase+\
+                            '.'+str(sim_year)+'.manureapp.nc')
+    total = sum(np.nan_to_num(manureds[var].values) for var in manureds.data_vars if not var.endswith('_water'))
+    return total > 0
+
+def grazing_active_map(livestock_name,production_system):
+    livestockds = open_static(infile_path+animal_data_path+CONFIG_animal_file_dict[livestock_name])
+    ## lvl idx 1 is the [Mixed] production system, 0 grassland (as in grazing_sim)
+    lvl = 1 if production_system == "mixed" else 0
+    return np.nan_to_num(livestockds['Excreted_N'][lvl].values) > 0
+
 class LAND_module:
+    ## rows=(first, last+1): the latitude rows of this rank (MODULES/BANDS.py); without it, the band of
+    ## psize rows number prank, as before
     def __init__(self,prank,psize,fert_type,manure_added,urea_added,UA_added,avail_N_added,resist_N_added,unavail_N_added,\
-    TAN_added,NO3_added,water_added,pH_value,grazing=False):
+    TAN_added,NO3_added,water_added,pH_value,grazing=False,rows=None):
         
         print('LAND Module - current fertilizer application is: '+str(fert_type))
 
         ## lat idx for parallelization
-        self.plat1 = prank*psize
-        self.plat2 = (prank+1)*psize
+        if rows is not None:
+            self.plat1,self.plat2 = rows
+            psize = self.plat2-self.plat1
+        else:
+            self.plat1 = prank*psize
+            self.plat2 = (prank+1)*psize
 
         
         ## array shape [lats,lons]
         field_shape = (psize,CONFIG_lons)
+        ## the rank's band; restrict_to_cells() can reduce the arrays to the active cells of the band
+        self.band_shape = field_shape
+        self.cell_mask = None
         ## include the time dimension
         array_shape = (25,) + field_shape
         ## output shape
@@ -404,30 +431,30 @@ class LAND_module:
         #### environmental conditions: hourly met data of the day for this rank's rows
         met = MetReader(self.plat1,self.plat2)
         ## soil temperature; K to degC
-        self.soil_temp[0,1:] = met.hourly_values("stl1",dayidx) - 273.15
-        self.soil_temp[1,1:] = met.hourly_values("stl2",dayidx) - 273.15
+        self.soil_temp[0,1:] = self.compress(met.hourly_values("stl1",dayidx)) - 273.15
+        self.soil_temp[1,1:] = self.compress(met.hourly_values("stl2",dayidx)) - 273.15
         ## soil moisture; m3/m3
-        self.soil_moist[0,1:] = met.hourly_values("swvl1",dayidx)
-        self.soil_moist[1,1:] = met.hourly_values("swvl2",dayidx)
+        self.soil_moist[0,1:] = self.compress(met.hourly_values("swvl1",dayidx))
+        self.soil_moist[1,1:] = self.compress(met.hourly_values("swvl2",dayidx))
         self.soil_moist = np.maximum(self.soil_moist,0.0)
 
         ## relative humidity 
-        self.rhum[1:] = met.hourly_values("rhum2m",dayidx)
+        self.rhum[1:] = self.compress(met.hourly_values("rhum2m",dayidx))
         ## evaporation from bare soil; m to g/m2/s
-        self.evap[1:] = met.hourly_values("evabs",dayidx)*(-1e6)/(timestep*3600)
+        self.evap[1:] = self.compress(met.hourly_values("evabs",dayidx))*(-1e6)/(timestep*3600)
         ## rainfall; kg/m2 to g/m2/s
-        self.rainfall[1:] = met.hourly_values("tcrw",dayidx)*1e3/(timestep*3600)
+        self.rainfall[1:] = self.compress(met.hourly_values("tcrw",dayidx))*1e3/(timestep*3600)
         ## surface runoff; m to m/s
-        self.surfrunoffrate[1:] = met.hourly_values("sro",dayidx)/(timestep*3600)
+        self.surfrunoffrate[1:] = self.compress(met.hourly_values("sro",dayidx))/(timestep*3600)
         ## sub-surface runoff; m to m/s
-        self.subrunoffrate[1:] = met.hourly_values("ssro",dayidx)/(timestep*3600)
+        self.subrunoffrate[1:] = self.compress(met.hourly_values("ssro",dayidx))/(timestep*3600)
         ## atmospheric resistances; s/m
-        self.R_atm[1:] = met.hourly_values("RAM1",dayidx)+met.hourly_values("RB1",dayidx)
+        self.R_atm[1:] = self.compress(met.hourly_values("RAM1",dayidx))+self.compress(met.hourly_values("RB1",dayidx))
 
         ## soil porosity from bulk density (kg/dm3); static, so computed on the first day only
         if getattr(self,"_soilporosity",None) is None:
             soilbd_ds = open_static(infile_path+soil_data_path+soilbdfile)
-            soilbd = soilbd_ds.T_BULK_DEN.values[self.plat1:self.plat2,:]
+            soilbd = self.band(soilbd_ds.T_BULK_DEN.values)
             self._soilporosity = 1 - (soilbd/(rho_soil/1000))
         self.soil_satmoist[:] = self._soilporosity
         self.soil_satmoist = np.minimum(self.soil_satmoist,0.99)
@@ -462,19 +489,66 @@ class LAND_module:
         return
 
 
+    ## a 2-D input field for this rank: its latitude band (rows plat1:plat2), reduced to the active cells
+    ## when restrict_to_cells() was called
+    def band(self,field2d):
+        return self.compress(field2d[self.plat1:self.plat2,:])
+
+    ## reduce the last two (lat, lon) dimensions of a band array to the active cells, kept as (1, ncell)
+    def compress(self,arr):
+        if self.cell_mask is None:
+            return arr
+        return self._compressed(np.asarray(arr),self.cell_mask)
+
+    ## (boolean indexing of the last two axes gives a transposed array; keep it C-ordered for speed)
+    @staticmethod
+    def _compressed(arr,mask):
+        return np.ascontiguousarray(arr[...,mask][...,np.newaxis,:])
+
+    ## Compute only the cells of the band where something is applied (mask: [lat,lon] of the band).
+    ## Every array of the object over the band is reduced to those cells; cells are independent, so
+    ## their values are the same as in a run over the whole band. expand_outputs() puts the daily
+    ## outputs back on the band grid.
+    def restrict_to_cells(self,mask):
+        mask = np.asarray(mask,dtype=bool)
+        assert mask.shape == self.band_shape and self.cell_mask is None
+        print("Active cells: "+str(int(mask.sum()))+" of "+str(mask.size))
+        for name,val in list(vars(self).items()):
+            if isinstance(val,np.ndarray) and val.ndim >= 2 and val.shape[-2:] == self.band_shape:
+                setattr(self,name,self._compressed(val,mask))
+        self.cell_mask = mask
+        return
+
+    ## daily outputs back on the band grid; cells that were not computed get 0, or NaN for urease M.
+    ## nan_cells(name), if given, returns the band cells of output `name` that get NaN instead,
+    ## as a run over the whole band gives there.
+    def expand_outputs(self,nan_cells=None):
+        if self.cell_mask is None:
+            return
+        ncell = int(self.cell_mask.sum())
+        for name,val in list(vars(self).items()):
+            if name.startswith("o_") and isinstance(val,np.ndarray) and val.ndim >= 2 and val.shape[-2:] == (1,ncell):
+                fill = np.nan if name == "o_ureaseM" else 0.0
+                full = np.full(val.shape[:-2]+self.band_shape,fill)
+                if nan_cells is not None:
+                    full[...,nan_cells(name)] = np.nan
+                full[...,self.cell_mask] = val[...,0,:]
+                setattr(self,name,full)
+        return
+
     ## a static 2-D field repeated for every day of the run, for this rank's latitude band only
     def band_daily_field(self,field2d):
-        field = np.zeros((CONFIG_mtrx2[0],)+field2d[self.plat1:self.plat2,:].shape)
-        field[:] = field2d[self.plat1:self.plat2,:]
+        field = np.zeros((CONFIG_mtrx2[0],)+self.band(field2d).shape)
+        field[:] = self.band(field2d)
         return field
 
     def spreading_time(self,fert_type='mineral',
                         crop_type=None,N_input=None,plant_calendar=None,harvest_calendar=None,
                         fert_freq=None,soil_pH=None):
         ## arrays cover this rank's latitude band only
-        plant_calendar = plant_calendar[self.plat1:self.plat2,:]
-        harvest_calendar = harvest_calendar[self.plat1:self.plat2,:]
-        N_input = N_input[self.plat1:self.plat2,:]
+        plant_calendar = self.band(plant_calendar)
+        harvest_calendar = self.band(harvest_calendar)
+        N_input = self.band(N_input)
         band_shape = (CONFIG_mtrx2[0],)+plant_calendar.shape
         N_app = np.zeros(band_shape)
         water_app = np.zeros(band_shape)
@@ -530,7 +604,7 @@ class LAND_module:
         soilpHds = open_static(infile_path+soil_data_path+soilpHfile)
 
         totalN = fertds.TotalN.sel(year=sim_year).values*1e3
-        print("Total N: ",np.nansum(totalN[self.plat1:self.plat2,:]/1e9))
+        print("Total N: ",np.nansum(self.band(totalN)/1e9))
         ## N application rate is interpolated;
         rateN = fertds.Nrate.sel(year=sim_year).values*1e3/1e4
 
@@ -568,17 +642,17 @@ class LAND_module:
         ## the fraction of usage is represented by the 
         ## fractional cropping area that uses the corresponding N fertilizer
         self.NO3_added = chem_N_tocrop
-        self.nitN_area = fnitN[self.plat1:self.plat2,:]  * croparea[self.plat1:self.plat2,:] 
+        self.nitN_area = self.band(fnitN)  * self.band(croparea) 
         self.TAN_added = chem_N_tocrop
-        self.ammN_area = fammN[self.plat1:self.plat2,:]  * croparea[self.plat1:self.plat2,:] 
+        self.ammN_area = self.band(fammN)  * self.band(croparea) 
         self.urea_added = chem_N_tocrop
-        self.ureaN_area = fureaN[self.plat1:self.plat2,:]  * croparea[self.plat1:self.plat2,:] 
+        self.ureaN_area = self.band(fureaN)  * self.band(croparea) 
         self.water_added = water_to_crop
         print("NO3 N:",np.nansum(np.nansum(self.NO3_added,axis=0)*self.nitN_area)/1e9)
         print("TAN N:",np.nansum(np.nansum(self.TAN_added,axis=0)*self.ammN_area)/1e9)
         print("urea N:",np.nansum(np.nansum(self.urea_added,axis=0)*self.ureaN_area)/1e9)
         ## met data interpolation
-        self.met_input_interp(totalN[self.plat1:self.plat2,:])
+        self.met_input_interp(self.band(totalN))
         return
 
     def pp_chem_fert_input(self,crop,yearofsim,ncfile_o=False):
@@ -715,7 +789,7 @@ class LAND_module:
             croparea = spring_water/3e3
         elif phase == "solid":
             croparea = (spring_manure+spring_water)/1e3
-        self.manureapparea = croparea[self.plat1:self.plat2,:]
+        self.manureapparea = self.band(croparea)
         self.manureapparea = np.nan_to_num(self.manureapparea)
 
         for dd in np.arange(Days):
@@ -728,13 +802,13 @@ class LAND_module:
             resistN[spring_plantdate==dd] = spring_resist_N[spring_plantdate==dd]/croparea[spring_plantdate==dd]
             unavailN[spring_plantdate==dd] = spring_unavail_N[spring_plantdate==dd]/croparea[spring_plantdate==dd]
 
-            self.TAN_added[dd] = tan[self.plat1:self.plat2,:]
-            self.UA_added[dd] = uan[self.plat1:self.plat2,:]
-            self.manure_added[dd] = manure[self.plat1:self.plat2,:]
-            self.water_added[dd] = water[self.plat1:self.plat2,:]
-            self.avail_N_added[dd] = availN[self.plat1:self.plat2,:]
-            self.resist_N_added[dd] = resistN[self.plat1:self.plat2,:]
-            self.unavail_N_added[dd] = unavailN[self.plat1:self.plat2,:]
+            self.TAN_added[dd] = self.band(tan)
+            self.UA_added[dd] = self.band(uan)
+            self.manure_added[dd] = self.band(manure)
+            self.water_added[dd] = self.band(water)
+            self.avail_N_added[dd] = self.band(availN)
+            self.resist_N_added[dd] = self.band(resistN)
+            self.unavail_N_added[dd] = self.band(unavailN)
 
             tan[:] = 0.0
             uan[:] = 0.0
@@ -1285,31 +1359,31 @@ class LAND_module:
         soilbd_ds = open_static(infile_path+soil_data_path+soilbdfile)
         soilbd = soilbd_ds.T_BULK_DEN.values
         ## adsorption constant
-        Kd = ammonium_adsorption(clay_content=soilclay)[self.plat1:self.plat2,:]
+        Kd = self.band(ammonium_adsorption(clay_content=soilclay))
         ## soil hydraulic conductivity
-        Ks_sat = soil_hydraulic_conductivity(fsilt=soilsilt,fclay=soilclay,fsom=soiloc,BD=soilbd)[self.plat1:self.plat2,:]
+        Ks_sat = self.band(soil_hydraulic_conductivity(fsilt=soilsilt,fclay=soilclay,fsom=soiloc,BD=soilbd))
         ## field capacity
-        theta_fc = soil_field_capacity(BD=soilbd)[self.plat1:self.plat2,:]
+        theta_fc = self.band(soil_field_capacity(BD=soilbd))
         ## wilting point
-        theta_wp = soil_wilting_point(fsand=soilsand,fclay=soilclay)[self.plat1:self.plat2,:]
+        theta_wp = self.band(soil_wilting_point(fsand=soilsand,fclay=soilclay))
         ## irrigated croplands index
         irrigatedcroplandds = open_static(infile_path+crop_data_path+croplandtypefile)
         ## Note that irrigated cropland index is 2 (rainfed cropland index is 1)
-        irrigated_croplandidx = irrigatedcroplandds.croplandsidx.values[self.plat1:self.plat2,:]
+        irrigated_croplandidx = self.band(irrigatedcroplandds.croplandsidx.values)
         ## crop calendar that detenmines the N uptake by crops
         if crop is not None:
             ## new GGCMI crop calendar
             cropcalspath = infile_path+crop_data_path+crop_GGCMI_p3_calendar+crop+crop_GGCMI_p3_calendarformat
             plantidx, harvestidx = self.crop_calendar(filepath = cropcalspath)
-            plantidx = plantidx[self.plat1:self.plat2,:]
-            harvestidx = harvestidx[self.plat1:self.plat2,:]
+            plantidx = self.band(plantidx)
+            harvestidx = self.band(harvestidx)
         else:
             ## crop calendar dataset
             calds = open_static(infile_path+crop_data_path+manure_appcalendar)
-            spring_plantdate = calds.spring_plant_mean.values[self.plat1:self.plat2,:]
+            spring_plantdate = self.band(calds.spring_plant_mean.values)
             ## test
             spring_harvestdate = spring_plantdate + 120
-            winter_plantdate = calds.winter_plant_mean.values[self.plat1:self.plat2,:]
+            winter_plantdate = self.band(calds.winter_plant_mean.values)
             ## test
             winter_harvestdate = winter_plantdate + 120
         sourcelayer = self.source_layer(tech)
@@ -1761,10 +1835,10 @@ class LAND_module:
         soilbd = soilbd_ds.T_BULK_DEN.values
         soilpHds = open_static(infile_path+soil_data_path+soilpHfile)
         soilph = self.band_daily_field(soilpHds.T_PH_H2O.values)
-        Kd = ammonium_adsorption(clay_content=soilclay)[self.plat1:self.plat2,:]
+        Kd = self.band(ammonium_adsorption(clay_content=soilclay))
         Kd_manure = 1.0
-        Ks_sat = soil_hydraulic_conductivity(fsilt=soilsilt,fclay=soilclay,fsom=soiloc,BD=soilbd)[self.plat1:self.plat2,:]
-        theta_FC = soil_field_capacity(BD=soilbd)[self.plat1:self.plat2,:]
+        Ks_sat = self.band(soil_hydraulic_conductivity(fsilt=soilsilt,fclay=soilclay,fsom=soiloc,BD=soilbd))
+        theta_FC = self.band(soil_field_capacity(BD=soilbd))
 
         if production_system == "mixed":
             print('seasonal grazing of mixed production system '+str(livestock_name))
@@ -1775,15 +1849,15 @@ class LAND_module:
             mmsds = open_static(infile_path+animal_data_path+MMS_file_name)
             ## lvl idx 1 is the [Mixed] production system; see config.py
             yearly_factor = livestockNfactords.yearly_factor.sel(year=sim_year)
-            excretN_info = livestockds['Excreted_N'][1][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]
+            excretN_info = self.band(livestockds['Excreted_N'][1])*self.band(yearly_factor)
             print("Total excreted N from mixed production system "+str(livestock_name)+" is: "+str(np.round(np.nansum(excretN_info*1e3/1e9),decimals=2))+" Gg.")
-            animal_head = livestockds['Animal_head'][1][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]
+            animal_head = self.band(livestockds['Animal_head'][1])*self.band(yearly_factor)
             ## fraction of manure/N from ruminants while grazing
             for mms in MMS_ruminants_grazing_list:
                 try:
                     f_mms = mmsds[mms][1].values
                     f_mms = np.nan_to_num(f_mms)
-                    self.f_ruminants_grazing = self.f_ruminants_grazing + f_mms[self.plat1:self.plat2,:]
+                    self.f_ruminants_grazing = self.f_ruminants_grazing + self.band(f_mms)
                 except:pass
             ## 10d running average of daily minimum temperature
             ## 10-day running mean of daily minimum 2m temperature (K)
@@ -1802,9 +1876,9 @@ class LAND_module:
             livestockds = open_static(infile_path+animal_data_path+animal_file_name)
             ## lvl idx 0 is the [Grassland] production system; see config.py
             yearly_factor = livestockNfactords.yearly_factor.sel(year=sim_year)
-            excretN_info = livestockds['Excreted_N'][0][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]
+            excretN_info = self.band(livestockds['Excreted_N'][0])*self.band(yearly_factor)
             print("Total excreted N from "+str(livestock_name)+" grazing (year-round) is: "+str(np.round(np.nansum(excretN_info*1e3/1e9),decimals=2))+" Gg.")
-            animal_head = livestockds['Animal_head'][0][self.plat1:self.plat2,:]*yearly_factor[self.plat1:self.plat2,:]
+            animal_head = self.band(livestockds['Animal_head'][0])*self.band(yearly_factor)
 
         field_area = animal_head * grazing_density[livestock_name]
         ## average annual coverage of urine and dung
@@ -1813,13 +1887,30 @@ class LAND_module:
         self.dailysourcearea = source_area/Days
         excret_N = excretN_info/(source_area/Days)
         excret_N = xr_to_np(excret_N)
+        ## compute only the cells with excreted N (see restrict_to_cells)
+        if CONFIG_active_cells is True:
+            self.restrict_to_cells(np.isfinite(excret_N)&(excret_N>0))
+            ## in a run over the whole band, the cells left out have zero fluxes and soil pools, except
+            ## NaN where the source area is not finite, and NaN soil pools where the excretion is not
+            ## finite; outputs are then weighted by area (grazing_para_out)
+            nan_area = ~np.isfinite(xr_to_np(source_area))
+            self.grazing_nan_cells = (nan_area, nan_area|~np.isfinite(excret_N))
+            excret_N = self.compress(excret_N)
+            Kd = self.compress(Kd)
+            Ks_sat = self.compress(Ks_sat)
+            theta_FC = self.compress(theta_FC)
+            soilph = self.compress(soilph)
+            animal_head = self.compress(animal_head)
+            source_area = self.compress(source_area)
+            self.pastarea = self.compress(self.pastarea)
+            self.dailysourcearea = self.compress(self.dailysourcearea)
         if production_system == "grassland":
             durine_N, durea, dmanure_N, durine, dmanure, manure_wc,sim_pH = livestock_waste_info(livestock_type=livestock_name, 
                             waste_N=excret_N)
             print(production_system,livestock_name,"fixed urinary N content scheme")
         elif production_system == "mixed":
             durine_N, durea, dmanure_N, durine, dmanure, manure_wc,sim_pH = livestock_waste_info(livestock_type=livestock_name, 
-                            waste_N=excret_N,number_density=(animal_head/(source_area/Days)).values)
+                            waste_N=excret_N,number_density=xr_to_np(animal_head/(source_area/Days)))
             print(production_system,livestock_name,"fixed elimination (urination+defecation) scheme")
         
         self.urea_added[:] = (24/timestep)*durea
@@ -2384,12 +2475,12 @@ class LAND_module:
         f_dungpat = f_dung_pat*(1.0-frac_FYM)/(f_urine_patch+f_dung_pat)
         f_FYM = f_dung_pat*frac_FYM/(f_urine_patch+f_dung_pat)
 
-        sim_urinepatch_area = (self.pastarea.values/Days) * f_urinepatch
-        sim_dungpat_area = (self.pastarea.values/Days) * f_dungpat
-        sim_FYM_area = (self.pastarea.values/Days) * f_FYM
+        sim_urinepatch_area = (xr_to_np(self.pastarea)/Days) * f_urinepatch
+        sim_dungpat_area = (xr_to_np(self.pastarea)/Days) * f_dungpat
+        sim_FYM_area = (xr_to_np(self.pastarea)/Days) * f_FYM
 
         grazing_total_N = (self.urea_added[0:Days] + self.avail_N_added[0:Days] + self.resist_N_added[0:Days] + \
-                            self.unavail_N_added[0:Days]) * (self.pastarea.values/Days)
+                            self.unavail_N_added[0:Days]) * (xr_to_np(self.pastarea)/Days)
 
         ## FYM; lvl_idx=0
         self.o_NH3flux_FYM = self.o_NH3flux_FYM*sim_FYM_area
@@ -2457,6 +2548,10 @@ class LAND_module:
         ##################
         if manure is None:
             self.chem_fert_input(crop=crop_item)
+            ## compute only the cells where this fertiliser is applied (see restrict_to_cells)
+            ## (the N input arrays are the same for the three fertiliser types)
+            if CONFIG_active_cells is True and sim_type == 'base':
+                self.restrict_to_cells(np.nansum(self.urea_added,axis=0)>0)
             if sim_type != 'base':
                 if senstest_var == "ph":
                     self.sensitivity_test(var="ph",test=senstest)
@@ -2465,9 +2560,15 @@ class LAND_module:
             self.para_out(chem_fert_type,None,output_stat,quality_check)
         else:
             self.manure_fert_input(livestock_name,production_system,mms_cat,phase)
+            ## compute only the cells where manure is applied (see restrict_to_cells)
+            if CONFIG_active_cells is True and sim_type == 'base':
+                manure_N = np.nansum(self.TAN_added+self.UA_added+self.avail_N_added+self.resist_N_added+
+                                     self.unavail_N_added,axis=0)
+                self.restrict_to_cells(manure_N>0)
             self.land_sim(start_day_idx,end_day_idx,chem_fert_type,tech=fert_method,manure_fert=True,manure_type=manure,
                     crop=None,sim=sim_type,stvar=senstest_var,st=senstest)
             self.para_out("none",manure,output_stat,quality_check)
+        self.expand_outputs()
 
 
     def grazing_main(self,livestock_name,production_system,start_day_idx,end_day_idx,
@@ -2475,4 +2576,15 @@ class LAND_module:
         self.grazing_sim(livestock_name,production_system,start_day_idx,end_day_idx,
                         span_day,sim,stvar,st)
         self.grazing_para_out(output_stat=stat)
+        if self.cell_mask is not None:
+            nan_flux, nan_soil = self.grazing_nan_cells
+            no_nan = np.zeros_like(nan_flux)
+            ## the outputs weighted by area in grazing_para_out
+            weighted = ("o_NH3flux","o_washoff","o_nitrif","o_NH4leaching","o_diffaq","o_diffgas","o_soil_TAN","o_soil_orgN")
+            def nan_cells(name):
+                base = name.removesuffix("_FYM").removesuffix("_dung")
+                if base not in weighted:
+                    return no_nan
+                return nan_soil if base.startswith("o_soil_") else nan_flux
+            self.expand_outputs(nan_cells=nan_cells)
 

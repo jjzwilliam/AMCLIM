@@ -48,9 +48,11 @@ box always comes from a box run, never from a global run.
 model runs globally exactly as before. It needs no MPI.
 
 `--bands N` runs each LAND case as N latitude bands, one after the other, as N MPI ranks would,
-and joins the outputs. Use it to check that a change gives the same result in every band, for
-example `--bands 2` on either box. Gap-filled met values use the mean of the band, so compare a
-banded run with a banded run of the old code, not with a one-band run.
+and joins the outputs. With `--balance`, the bands are sized to hold about the same number of
+active cells, as `amclim_run.py` does by default (`MODULES/BANDS.py`); without it, they are equal
+(the last band takes any rows left over). Cells are independent, so a banded run gives the same
+outputs as a one-band run: use it to check that a change keeps that, for example
+`--bands 3 --balance` on either box.
 
 `tools/env_report.py` prints the Python environment (versions of NumPy, xarray, and so on).
 

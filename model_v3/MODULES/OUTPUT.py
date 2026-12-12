@@ -15,20 +15,23 @@ class OutputField:
         self.unit = unit
         self.long_name = long_name
 
-## gather one [Days, band, lon] field of every rank on rank 0 (None on the other ranks)
+## gather one [Days, band, lon] field of every rank on rank 0 (None on the other ranks); the bands are
+## contiguous rows in rank order (MODULES/BANDS.py) and may differ in size
 def gather_field(comm,data,nan_to_num=False):
     ND = CONFIG.Days
     NLAT = CONFIG.CONFIG_lats
     NLON = CONFIG.CONFIG_lons
     band = data.shape[1]
     newshape = int(ND*NLON)
-    send = np.transpose(data,(1,0,2)).reshape((band,newshape))
+    send = np.ascontiguousarray(np.transpose(data,(1,0,2)).reshape((band,newshape)),dtype=np.float64)
     if nan_to_num:
         send = np.nan_to_num(send)
+    counts = [int(bb)*newshape for bb in comm.allgather(band)]
     recv = None
     if comm.Get_rank() == 0:
-        recv = np.transpose(np.zeros((ND,NLAT,NLON),dtype=np.float64),(1,0,2)).reshape((NLAT,newshape))
-    comm.Gather(send,recv,root=0)
+        assert sum(counts) == NLAT*newshape, "the bands of the ranks do not cover the grid"
+        recv = np.zeros((NLAT,newshape),dtype=np.float64)
+    comm.Gatherv(send,[recv,counts] if recv is not None else None,root=0)
     if comm.Get_rank() == 0:
         return np.transpose(recv.reshape((NLAT,ND,NLON)),(1,0,2))
     return None
