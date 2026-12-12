@@ -56,6 +56,10 @@ sim_year = int(os.environ.get("AMCLIM_YEAR", sim_year))
 ## Can also be switched on with the environment variable AMCLIM_UREASE=1.
 CONFIG_urease = False
 CONFIG_urease = os.environ.get("AMCLIM_UREASE", str(CONFIG_urease)).strip().lower() in ("1", "true", "yes", "on")
+## grazing: deposit days (spots) simulated together in one pass over the days. 0 means all of them,
+## which reads the met data least often; memory for the spot arrays grows with min(this, 60), about
+## 1 MB per grid cell at 60, so a smaller value (e.g. 15) lowers memory per rank for a few more reads
+CONFIG_grazing_spots_per_pass = int(os.environ.get("AMCLIM_GRAZING_SPOTS_PER_PASS", "0"))
 ## daily simulation or hourly simulation
 nhours = 24
 ## currently not consider leap year

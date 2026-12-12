@@ -897,6 +897,38 @@ class LAND_module:
 
     ## determining seasonal grazing for ruminants: beef cattle, dairy cattle, sheep etc.
     ## note that production system should be [mixed]
+    ## grazing: state and flux arrays of one spot get a spot axis before (lat, lon), so that all
+    ## active spots are simulated together; met fields keep their shape and broadcast over spots
+    GRAZING_SPOT_ARRAYS = (
+        'manure','urine','urea','urine_N','manure_N','manure_water',
+        'manure_pool_FYM','manure_pool_dung','manure_washoff_FYM','manure_washoff_dung',
+        'Total_water_pool_FYM','Total_water_pool_dung',
+        'avail_N','resist_N','unavail_N','avail_N_pool','resist_N_pool','unavail_N_pool',
+        'avail_N_pool_FYM','resist_N_pool_FYM','unavail_N_pool_FYM',
+        'avail_N_pool_dung','resist_N_pool_dung','unavail_N_pool_dung',
+        'avail_N_washoff','resist_N_washoff','unavail_N_washoff',
+        'avail_N_washoff_FYM','resist_N_washoff_FYM','unavail_N_washoff_FYM',
+        'avail_N_washoff_dung','resist_N_washoff_dung','unavail_N_washoff_dung',
+        'NH3flux','NH3flux_FYM','NH3flux_dung','TANwashoff','TANwashoff_FYM','TANwashoff_dung',
+        'ureawashoff','ureawashoff_FYM',
+        'urea_pool','urea_amount','ureahydrolysis','ureainfil','ureadiffusiondown',
+        'TAN_pool','TAN_amount','NH3_gas','NH4nitrif','TANinfil','TANdiffusiondown','NH3diffusiondown',
+        'Rdiffaq','Rdiffgas','drainagerate','theta',
+    )
+
+    def grazing_spot_arrays(self,nspot):
+        ## shapes without the spot axis, kept from the first call (later passes reallocate)
+        if not hasattr(self,"_spot_base_shapes"):
+            self._spot_base_shapes = {name:getattr(self,name).shape for name in self.GRAZING_SPOT_ARRAYS}
+        for name,shape in self._spot_base_shapes.items():
+            setattr(self,name,np.zeros(shape[:-2]+(nspot,)+shape[-2:]))
+
+    ## clear one spot slot (all its hours) for a new deposit
+    def clear_spot(self,slot):
+        for name in self.GRAZING_SPOT_ARRAYS:
+            arr = getattr(self,name)
+            arr[(slice(None),)*(arr.ndim-3)+(slot,)] = 0.0
+
     def grazing_indicator(self,dayidx):
         if dayidx >= Days:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
@@ -958,33 +990,35 @@ class LAND_module:
             dayidx = int(dayidx - np.floor(dayidx/Days)*Days)
 
         if grazing is True:
+            ## sum over the hours (and the spots, when grazing spots are simulated together)
+            hours_axes = tuple(range(self.NH3flux.ndim-2))
             ## FYM; lvl_idx=0
-            self.o_NH3flux_FYM[dayidx] = np.nansum(self.NH3flux_FYM[1:],axis=0) + self.o_NH3flux_FYM[dayidx]
+            self.o_NH3flux_FYM[dayidx] = np.nansum(self.NH3flux_FYM[1:],axis=hours_axes) + self.o_NH3flux_FYM[dayidx]
             self.o_washoff_FYM[dayidx] = np.nansum(self.TANwashoff_FYM[1:]+self.ureawashoff_FYM[1:]+\
-                                            self.avail_N_washoff_FYM[1:]+self.resist_N_washoff_FYM[1:]+self.unavail_N_washoff_FYM[1:],axis=0) + \
+                                            self.avail_N_washoff_FYM[1:]+self.resist_N_washoff_FYM[1:]+self.unavail_N_washoff_FYM[1:],axis=hours_axes) + \
                                             self.o_washoff_FYM[dayidx]
-            self.o_nitrif_FYM[dayidx] = np.nansum(self.NH4nitrif[0,1:],axis=0) + self.o_nitrif_FYM[dayidx]
-            self.o_NH4leaching_FYM[dayidx] = np.nansum(self.TANinfil[0,1:]+self.ureainfil[0,1:],axis=0) + self.o_NH4leaching_FYM[dayidx]
-            self.o_diffaq_FYM[dayidx] = np.nansum(self.TANdiffusiondown[0,1:]+self.ureadiffusiondown[0,1:],axis=0) + self.o_diffaq_FYM[dayidx]
-            self.o_diffgas_FYM[dayidx] = np.nansum(self.NH3diffusiondown[0,1:],axis=0) + self.o_diffgas_FYM[dayidx]
+            self.o_nitrif_FYM[dayidx] = np.nansum(self.NH4nitrif[0,1:],axis=hours_axes) + self.o_nitrif_FYM[dayidx]
+            self.o_NH4leaching_FYM[dayidx] = np.nansum(self.TANinfil[0,1:]+self.ureainfil[0,1:],axis=hours_axes) + self.o_NH4leaching_FYM[dayidx]
+            self.o_diffaq_FYM[dayidx] = np.nansum(self.TANdiffusiondown[0,1:]+self.ureadiffusiondown[0,1:],axis=hours_axes) + self.o_diffaq_FYM[dayidx]
+            self.o_diffgas_FYM[dayidx] = np.nansum(self.NH3diffusiondown[0,1:],axis=hours_axes) + self.o_diffgas_FYM[dayidx]
             ## dung; lvl_idx=1
-            self.o_NH3flux_dung[dayidx] = np.nansum(self.NH3flux_dung[1:],axis=0) + self.o_NH3flux_dung[dayidx]
+            self.o_NH3flux_dung[dayidx] = np.nansum(self.NH3flux_dung[1:],axis=hours_axes) + self.o_NH3flux_dung[dayidx]
             self.o_washoff_dung[dayidx] = np.nansum(self.TANwashoff_dung[1:]+\
-                                            self.avail_N_washoff_dung[1:]+self.resist_N_washoff_dung[1:]+self.unavail_N_washoff_dung[1:],axis=0) + \
+                                            self.avail_N_washoff_dung[1:]+self.resist_N_washoff_dung[1:]+self.unavail_N_washoff_dung[1:],axis=hours_axes) + \
                                             self.o_washoff_dung[dayidx]
-            self.o_nitrif_dung[dayidx] = np.nansum(self.NH4nitrif[1,1:],axis=0) + self.o_nitrif_dung[dayidx]
-            self.o_NH4leaching_dung[dayidx] = np.nansum(self.TANinfil[1,1:],axis=0) + self.o_NH4leaching_dung[dayidx]
-            self.o_diffaq_dung[dayidx] = np.nansum(self.TANdiffusiondown[1,1:],axis=0) + self.o_diffaq_dung[dayidx]
-            self.o_diffgas_dung[dayidx] = np.nansum(self.NH3diffusiondown[1,1:],axis=0) + self.o_diffgas_dung[dayidx]
+            self.o_nitrif_dung[dayidx] = np.nansum(self.NH4nitrif[1,1:],axis=hours_axes) + self.o_nitrif_dung[dayidx]
+            self.o_NH4leaching_dung[dayidx] = np.nansum(self.TANinfil[1,1:],axis=hours_axes) + self.o_NH4leaching_dung[dayidx]
+            self.o_diffaq_dung[dayidx] = np.nansum(self.TANdiffusiondown[1,1:],axis=hours_axes) + self.o_diffaq_dung[dayidx]
+            self.o_diffgas_dung[dayidx] = np.nansum(self.NH3diffusiondown[1,1:],axis=hours_axes) + self.o_diffgas_dung[dayidx]
             ## urine patch; lvl_idx=2
-            self.o_NH3flux[dayidx] = np.nansum(self.NH3flux[1:],axis=0) + self.o_NH3flux[dayidx]
+            self.o_NH3flux[dayidx] = np.nansum(self.NH3flux[1:],axis=hours_axes) + self.o_NH3flux[dayidx]
             self.o_washoff[dayidx] = np.nansum(self.TANwashoff[1:]+self.ureawashoff[1:]+\
-                                            self.avail_N_washoff[1:]+self.resist_N_washoff[1:]+self.unavail_N_washoff[1:],axis=0) + \
+                                            self.avail_N_washoff[1:]+self.resist_N_washoff[1:]+self.unavail_N_washoff[1:],axis=hours_axes) + \
                                             self.o_washoff[dayidx]
-            self.o_nitrif[dayidx] = np.nansum(self.NH4nitrif[2,1:],axis=0) + self.o_nitrif[dayidx]
-            self.o_NH4leaching[dayidx] = np.nansum(self.TANinfil[2,1:]+self.ureainfil[2,1:],axis=0) + self.o_NH4leaching[dayidx]
-            self.o_diffaq[dayidx] = np.nansum(self.TANdiffusiondown[2,1:]+self.ureadiffusiondown[2,1:],axis=0) + self.o_diffaq[dayidx]
-            self.o_diffgas[dayidx] = np.nansum(self.NH3diffusiondown[2,1:],axis=0) + self.o_diffgas[dayidx]
+            self.o_nitrif[dayidx] = np.nansum(self.NH4nitrif[2,1:],axis=hours_axes) + self.o_nitrif[dayidx]
+            self.o_NH4leaching[dayidx] = np.nansum(self.TANinfil[2,1:]+self.ureainfil[2,1:],axis=hours_axes) + self.o_NH4leaching[dayidx]
+            self.o_diffaq[dayidx] = np.nansum(self.TANdiffusiondown[2,1:]+self.ureadiffusiondown[2,1:],axis=hours_axes) + self.o_diffaq[dayidx]
+            self.o_diffgas[dayidx] = np.nansum(self.NH3diffusiondown[2,1:],axis=hours_axes) + self.o_diffgas[dayidx]
 
         else:
             self.o_NH3flux[dayidx] = np.nansum(self.NH3flux[1:],axis=0)
@@ -1805,462 +1839,454 @@ class LAND_module:
 
         print("Grazing sim span period is: ",span_day," days.")
 
-        for dd in np.arange(start_day_idx,end_day_idx):
-            ## 
-            for dd_span in np.arange(dd,dd+span_day):
+        ## Spots (one per deposit day) are independent, so the spots that are active on a day are
+        ## simulated together: the spot arrays get a spot axis before (lat, lon). Deposit days are taken
+        ## in passes of CONFIG_grazing_spots_per_pass (0: all in one pass); within a pass spot k (deposit
+        ## day k) uses slot k % nspot, which is cleared on its deposit day and when the spot ends.
+        base_pH = soilph[0]
+        per_pass = CONFIG_grazing_spots_per_pass if CONFIG_grazing_spots_per_pass > 0 else end_day_idx-start_day_idx
+        for pass_start in range(start_day_idx,end_day_idx,per_pass):
+            pass_end = min(pass_start+per_pass,end_day_idx)
+            nspot = min(span_day,pass_end-pass_start)
+            self.grazing_spot_arrays(nspot)
+            spot_dep = np.full(nspot,-1)              ## deposit day of the spot in each slot (-1: none)
+            spot_marked = np.zeros(nspot,dtype=bool)  ## urine N deposited: soil pH raised after deposit
+            self.grazing_days_pass(pass_start,pass_end,span_day,nspot,spot_dep,spot_marked,base_pH,
+                                   production_system,dmanure,durine,durea,durine_N,dmanure_N,manure_wc,
+                                   Kd,Kd_manure,Ks_sat,theta_FC,sim_pH,sim_ccH)
 
-                ## environmental conditions
-                self.sim_env(dd_span)
-                self.theta[0,1:] = np.copy(self.soil_moist[0,1:])
-                self.theta[1,1:] = np.copy(self.soil_moist[0,1:]) 
+        return
 
-                ## each spot starts clean on its deposit day: no manure, manure water or extra urine-patch
-                ## moisture is left from the spot simulated before it (its N pools were reset at its end)
-                if dd_span == dd:
-                    self.manure_pool_FYM[:] = 0.0
-                    self.manure_pool_dung[:] = 0.0
-                    self.Total_water_pool_FYM[:] = 0.0
-                    self.Total_water_pool_dung[:] = 0.0
-                    self.theta[2,0] = self.soil_moist[0,1]
-                    self.theta[2,1:] = self.soil_moist[0,1:]
+    ## one pass of grazing_sim over the days: spots deposited on days pass_start..pass_end-1, each
+    ## simulated for span_day days, all active spots together
+    def grazing_days_pass(self,pass_start,pass_end,span_day,nspot,spot_dep,spot_marked,base_pH,
+                          production_system,dmanure,durine,durea,durine_N,dmanure_N,manure_wc,
+                          Kd,Kd_manure,Ks_sat,theta_FC,sim_pH,sim_ccH):
+        for dd_span in np.arange(pass_start,pass_end+span_day-1):
 
-                ## manure and N deposited on the field on the first day of each span loop
-                if dd_span == dd:
-                    if dd_span < Days:
-                        app_mark_idx = dd_span
-                    else:
-                        app_mark_idx = int(dd_span-np.floor(dd_span/Days)*Days)
-                    if production_system == "mixed":
-                        ## mark the day when excretion deposited
-                        grazing_idx = self.grazing_indicator(app_mark_idx)
+            ## environmental conditions
+            self.sim_env(dd_span)
 
-                        self.manure[:] = dmanure*grazing_idx
-                        self.urine[:] = durine*grazing_idx
-                        self.urea[:] = durea*grazing_idx
-                        self.urine_N[:] = durine_N*grazing_idx
-                        self.manure_N[:] = dmanure_N*grazing_idx
-                        self.manure_water[:] = manure_wc*grazing_idx
+            ## no deposits except on the new spot's deposit day
+            self.manure[:] = 0.0
+            self.urine[:] = 0.0
+            self.urea[:] = 0.0
+            self.urine_N[:] = 0.0
+            self.manure_N[:] = 0.0
+            self.manure_water[:] = 0.0
 
-                        self.urea_added[app_mark_idx] = self.urea_added[app_mark_idx]*grazing_idx
-                        self.avail_N_added[app_mark_idx] = self.avail_N_added[app_mark_idx]*grazing_idx
-                        self.resist_N_added[app_mark_idx] = self.resist_N_added[app_mark_idx]*grazing_idx
-                        self.unavail_N_added[app_mark_idx] = self.unavail_N_added[app_mark_idx]*grazing_idx
+            if dd_span < pass_end:
+                ## a new spot: its slot starts clean (no manure, water or N left from earlier spots)
+                ## and its urine-patch moisture starts at the day's soil moisture
+                slot = dd_span % nspot
+                self.clear_spot(slot)
+                self.theta[2,0,slot] = self.soil_moist[0,1]
+                self.theta[2,1:,slot] = self.soil_moist[0,1:]
+                spot_dep[slot] = dd_span
 
-                        N_app_mark = np.zeros(soilph.shape)
-                        N_app_mark[app_mark_idx][np.nansum(self.urine_N[:])!=0] = 1
-                        self.soil_pH = soil_pH_postapp(base_pH=soilph,app_timing_map=N_app_mark,fert_pH=8.5)
-                        self.soil_ccH = 10**(-self.soil_pH) 
-                        
-                    else:
-                        self.manure[:] = dmanure
-                        self.urine[:] = durine
-                        self.urea[:] = durea
-                        self.urine_N[:] = durine_N
-                        self.manure_N[:] = dmanure_N
-                        self.manure_water[:] = manure_wc
+                app_mark_idx = day_of_year(dd_span)
+                if production_system == "mixed":
+                    ## mark the day when excretion deposited
+                    grazing_idx = self.grazing_indicator(app_mark_idx)
 
+                    self.manure[:,slot] = dmanure*grazing_idx
+                    self.urine[:,slot] = durine*grazing_idx
+                    self.urea[:,slot] = durea*grazing_idx
+                    self.urine_N[:,slot] = durine_N*grazing_idx
+                    self.manure_N[:,slot] = dmanure_N*grazing_idx
+                    self.manure_water[:,slot] = manure_wc*grazing_idx
 
-                        ## mark the day when urine deposited
-                        N_app_mark = np.zeros(soilph.shape)
-                        if dd_span < Days:
-                            N_app_mark[dd_span] = 1
-                        else:
-                            N_app_mark[int(dd_span-np.floor(dd_span/Days)*Days)] = 1
-                        self.soil_pH = soil_pH_postapp(base_pH=soilph,app_timing_map=N_app_mark,fert_pH=8.5)
-                        self.soil_ccH = 10**(-self.soil_pH) 
+                    self.urea_added[app_mark_idx] = self.urea_added[app_mark_idx]*grazing_idx
+                    self.avail_N_added[app_mark_idx] = self.avail_N_added[app_mark_idx]*grazing_idx
+                    self.resist_N_added[app_mark_idx] = self.resist_N_added[app_mark_idx]*grazing_idx
+                    self.unavail_N_added[app_mark_idx] = self.unavail_N_added[app_mark_idx]*grazing_idx
+
+                    spot_marked[slot] = (np.nansum(self.urine_N[:,slot])!=0)
                 else:
-                    self.manure[:] = 0.0
-                    self.urine[:] = 0.0
-                    self.urea[:] = 0.0
-                    self.urine_N[:] = 0.0
-                    self.manure_N[:] = 0.0
-                    self.manure_water[:] = 0.0
+                    self.manure[:,slot] = dmanure
+                    self.urine[:,slot] = durine
+                    self.urea[:,slot] = durea
+                    self.urine_N[:,slot] = durine_N
+                    self.manure_N[:,slot] = dmanure_N
+                    self.manure_water[:,slot] = manure_wc
+                    ## mark the day when urine deposited
+                    spot_marked[slot] = True
 
-                for hh in np.arange(0,24):
-                    surfrunoffrate = self.surfrunoffrate[hh+1]
-                    subrunoffrate = self.subrunoffrate[hh+1] 
-                    evap = self.evap[hh+1] 
-                    ## surface washoff rate of N pools/non N pool
-                    nonN_washoff_rate = f_washoff_nonN*surfrunoffrate*3600*timestep*1e3
-                    N_washoff_rate = f_washoff_N*surfrunoffrate*3600*timestep*1e3
-                    ## urea hydrolysis rate
-                    urea_hydro_rate = urea_hydrolysis_rate(temp=self.soil_temp[0,hh+1],WFPS=1.0,delta_t=timestep)
-                    ## org N decomposition rate
-                    Na_decomp_rate, Nr_decomp_rate = N_pools_decomp_rate(temp=self.soil_temp[0,hh+1],delta_t=timestep)
-                    ## NH3 partition coefficient
-                    KNH3 = NH3_par_coeff(temp=self.soil_temp[0,hh+1],cncH=sim_ccH)
-                    ################################################################
-                    ## dung pat scheme; level index=[0,1] 0-FYM; 1-dung
-                    ################################################################
-                    ## FYM: urine+feces
-                    llidx = 0
-                    ## manure fully deposited
-                    self.manure_pool_FYM[hh+1] = self.manure_pool_FYM[hh] + self.manure[hh+1]
-                    ## a fraction of urine deposited, partially infiltrated to the underlying soil, and partially absorbed by feces
-                    init_infil = (self.urine[hh+1]+self.manure_water[hh+1]) - self.manure[hh+1]*absorb_factor
-                    init_infil = np.maximum(init_infil,0)
-                    init_water = (self.urine[hh+1]+self.manure_water[hh+1]) - init_infil
-                    frac_init_infil = init_infil/(durine+manure_wc)
-                    self.Total_water_pool_FYM[hh+1] = self.Total_water_pool_FYM[hh] + init_water + (self.rainfall[hh+1]-evap)*timestep*3600
-                    mois_coeff = min_manurewc(temp=self.soil_temp[0,hh+1],rhum=self.rhum[hh+1])
-                    manure_minwc = self.manure_pool_FYM[hh+1] * mois_coeff
-                    self.Total_water_pool_FYM[hh+1] = np.maximum(self.Total_water_pool_FYM[hh+1],manure_minwc)
-                    ## thichness of the manure layer
-                    z_manure = (self.manure_pool_FYM[hh+1]+self.Total_water_pool_FYM[hh+1])/1e6
-                    ## infiltration rate
-                    self.drainagerate[llidx,hh+1] = (self.Total_water_pool_FYM[hh+1] - self.manure_pool_FYM[hh+1]*absorb_factor)/(1e6*timestep*3600)
-                    self.drainagerate[llidx,hh+1] = np.maximum(self.drainagerate[llidx,hh+1],0)
-                    self.Rdiffaq[llidx,hh+1] = ((z_manure+z_source)/2)/diffusivity_NH4(temp=self.soil_temp[0,hh+1],phase="aqueous")
-                    ## urea pools of manure
-                    self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh] + self.urea[hh+1]*(1-frac_init_infil)
-                    ## org N pools
-                    avail_N_FYM = (self.manure_N[hh+1] + (self.urine_N[hh+1]-self.urea[hh+1]))*f_avail
-                    resist_N_FYM = (self.manure_N[hh+1] + (self.urine_N[hh+1]-self.urea[hh+1]))*f_resist
-                    unavail_N_FYM = (self.manure_N[hh+1] + (self.urine_N[hh+1]-self.urea[hh+1]))*f_unavail
-                    self.avail_N_pool_FYM[hh+1] = self.avail_N_pool_FYM[hh] + avail_N_FYM
-                    self.resist_N_pool_FYM[hh+1] = self.resist_N_pool_FYM[hh] + resist_N_FYM
-                    self.unavail_N_pool_FYM[hh+1] = self.unavail_N_pool_FYM[hh] + unavail_N_FYM
-                    ## surface washoff of manure pool and org N pools
-                    self.manure_washoff_FYM[hh+1] = nonN_washoff_rate*self.manure_pool_FYM[hh+1]
-                    self.avail_N_washoff_FYM[hh+1] = N_washoff_rate*self.avail_N_pool_FYM[hh+1]
-                    self.resist_N_washoff_FYM[hh+1] = N_washoff_rate*self.resist_N_pool_FYM[hh+1]
-                    self.unavail_N_washoff_FYM[hh+1] = N_washoff_rate*self.unavail_N_pool_FYM[hh+1]
+            ## soil moisture under the FYM and dung schemes (after a new spot's slot was cleared)
+            self.theta[0,1:] = self.soil_moist[0,1:,np.newaxis]
+            self.theta[1,1:] = self.soil_moist[0,1:,np.newaxis]
 
-                    TANprod_FYM = urea_hydro_rate*self.urea_pool[llidx,hh+1]+ \
-                                                Na_decomp_rate*self.avail_N_pool_FYM[hh+1] + \
-                                                Nr_decomp_rate*self.resist_N_pool_FYM[hh+1]
-                    ## update manure pool and org N pools
-                    self.manure_pool_FYM[hh+1] = self.manure_pool_FYM[hh+1] - self.manure_washoff_FYM[hh+1]
-                    self.avail_N_pool_FYM[hh+1] = self.avail_N_pool_FYM[hh+1]*(1-Na_decomp_rate) - \
-                                                        self.avail_N_washoff_FYM[hh+1]
-                    self.resist_N_pool_FYM[hh+1] = self.resist_N_pool_FYM[hh+1]*(1-Nr_decomp_rate) - \
-                                                        self.resist_N_washoff_FYM[hh+1]
-                    self.unavail_N_pool_FYM[hh+1] = self.unavail_N_pool_FYM[hh+1] - self.unavail_N_washoff_FYM[hh+1]
-                    ## update urea and org N pools
-                    self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]*(1 - urea_hydro_rate)
-                    ## urea concentration
-                    self.urea_amount[llidx,hh+1] = self.urea_pool[llidx,hh+1]/(self.Total_water_pool_FYM[hh+1]+self.manure_pool_FYM[hh+1]*Kd_manure/(manure_PD/1e3))
-                    self.urea_amount[llidx,hh+1] = self.urea_amount[llidx,hh+1] * 1e6
-                    ## urea concentration at the compensation point; set equivalent to the bulk concentration
-                    ureasurfamount = self.urea_amount[llidx,hh+1]
-                    ## determine the potential of each flux
-                    ureawashoffidx = surf_runoff(N_surfcnc=ureasurfamount,
-                                                    qrunoff=surfrunoffrate)*timestep*3600
-                    ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[llidx,hh+1],
-                                                    qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600
-                    ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[llidx,hh+1],cnc2=0,
-                                                    resist=self.Rdiffaq[llidx,hh+1])*timestep*3600
-                    ureadiffupidx = False
-                    srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[llidx,hh+1],
-                                flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)
-                    self.ureawashoff_FYM[hh+1] = srfrunoffidx
-                    self.ureainfil[llidx,hh+1] = subsrfleachingidx
-                    self.ureadiffusiondown[llidx,hh+1] = diffaqdownidx  
-                    ## update urea pool
-                    self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]-self.ureawashoff_FYM[hh+1]-\
-                                            self.ureainfil[llidx,hh+1]-self.ureadiffusiondown[llidx,hh+1]
-                    ## include initial infiltration
-                    self.ureainfil[llidx,hh+1] = self.ureainfil[llidx,hh+1] + self.urea[hh+1] * frac_init_infil
-                    ## TAN pool
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh] + TANprod_FYM 
+            ## H+ concentration of the urine patch of each spot on this day (soil pH after deposit)
+            spot_age = dd_span - spot_dep
+            spot_age[spot_dep<0] = -1
+            spot_ccH = urine_patch_ccH(base_pH,spot_age,spot_marked,dd_span<Days,fert_pH=8.5)
 
-                    ## water content of the manure
-                    vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool_FYM[hh+1],
-                                                            watermass=self.Total_water_pool_FYM[hh+1])
-                    manurewc = np.minimum(manurewc,manure_porosity)
-                    manure_WFPS = np.minimum(manure_WFPS,1.0)
-                    ## fraction of [NH4+(aq)]
-                    fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
-                                            temp=self.soil_temp[0,hh+1],cncH=sim_ccH,kd=Kd_manure)
-                    ## nitrification
-                    self.NH4nitrif[llidx,hh+1] = (self.TAN_pool[llidx,hh+1]*fNH4)*nitrification_rate_manure(manure_temp=self.soil_temp[0,hh+1],
-                                                                        WFPS=manure_WFPS,pH=sim_pH)*timestep*3600
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1] - self.NH4nitrif[llidx,hh+1]
-                    ## TAN concentration
-                    self.TAN_amount[llidx,hh+1] = self.TAN_pool[llidx,hh+1]/(self.Total_water_pool_FYM[hh+1]+self.manure_pool_FYM[hh+1]*Kd_manure/(manure_PD/1e3))
-                    self.TAN_amount[llidx,hh+1] = self.TAN_amount[llidx,hh+1]*1e6
-                    ## NH3 gas concentration
-                    self.NH3_gas[llidx,hh+1] = KNH3*self.TAN_amount[llidx,hh+1]
-                    ## TAN concentration at the compensation surface
-                    TANsurfamount = self.TAN_amount[llidx,hh+1]
-                    NH3surfamount = TANsurfamount*KNH3
+            for hh in np.arange(0,24):
+                surfrunoffrate = self.surfrunoffrate[hh+1]
+                subrunoffrate = self.subrunoffrate[hh+1] 
+                evap = self.evap[hh+1] 
+                ## surface washoff rate of N pools/non N pool
+                nonN_washoff_rate = f_washoff_nonN*surfrunoffrate*3600*timestep*1e3
+                N_washoff_rate = f_washoff_N*surfrunoffrate*3600*timestep*1e3
+                ## urea hydrolysis rate
+                urea_hydro_rate = urea_hydrolysis_rate(temp=self.soil_temp[0,hh+1],WFPS=1.0,delta_t=timestep)
+                ## org N decomposition rate
+                Na_decomp_rate, Nr_decomp_rate = N_pools_decomp_rate(temp=self.soil_temp[0,hh+1],delta_t=timestep)
+                ## NH3 partition coefficient
+                KNH3 = NH3_par_coeff(temp=self.soil_temp[0,hh+1],cncH=sim_ccH)
+                ################################################################
+                ## dung pat scheme; level index=[0,1] 0-FYM; 1-dung
+                ################################################################
+                ## FYM: urine+feces
+                llidx = 0
+                ## manure fully deposited
+                self.manure_pool_FYM[hh+1] = self.manure_pool_FYM[hh] + self.manure[hh+1]
+                ## a fraction of urine deposited, partially infiltrated to the underlying soil, and partially absorbed by feces
+                init_infil = (self.urine[hh+1]+self.manure_water[hh+1]) - self.manure[hh+1]*absorb_factor
+                init_infil = np.maximum(init_infil,0)
+                init_water = (self.urine[hh+1]+self.manure_water[hh+1]) - init_infil
+                frac_init_infil = init_infil/(durine+manure_wc)
+                self.Total_water_pool_FYM[hh+1] = self.Total_water_pool_FYM[hh] + init_water + (self.rainfall[hh+1]-evap)*timestep*3600
+                mois_coeff = min_manurewc(temp=self.soil_temp[0,hh+1],rhum=self.rhum[hh+1])
+                manure_minwc = self.manure_pool_FYM[hh+1] * mois_coeff
+                self.Total_water_pool_FYM[hh+1] = np.maximum(self.Total_water_pool_FYM[hh+1],manure_minwc)
+                ## thichness of the manure layer
+                z_manure = (self.manure_pool_FYM[hh+1]+self.Total_water_pool_FYM[hh+1])/1e6
+                ## infiltration rate
+                self.drainagerate[llidx,hh+1] = (self.Total_water_pool_FYM[hh+1] - self.manure_pool_FYM[hh+1]*absorb_factor)/(1e6*timestep*3600)
+                self.drainagerate[llidx,hh+1] = np.maximum(self.drainagerate[llidx,hh+1],0)
+                self.Rdiffaq[llidx,hh+1] = ((z_manure+z_source)/2)/diffusivity_NH4(temp=self.soil_temp[0,hh+1],phase="aqueous")
+                ## urea pools of manure
+                self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh] + self.urea[hh+1]*(1-frac_init_infil)
+                ## org N pools
+                avail_N_FYM = (self.manure_N[hh+1] + (self.urine_N[hh+1]-self.urea[hh+1]))*f_avail
+                resist_N_FYM = (self.manure_N[hh+1] + (self.urine_N[hh+1]-self.urea[hh+1]))*f_resist
+                unavail_N_FYM = (self.manure_N[hh+1] + (self.urine_N[hh+1]-self.urea[hh+1]))*f_unavail
+                self.avail_N_pool_FYM[hh+1] = self.avail_N_pool_FYM[hh] + avail_N_FYM
+                self.resist_N_pool_FYM[hh+1] = self.resist_N_pool_FYM[hh] + resist_N_FYM
+                self.unavail_N_pool_FYM[hh+1] = self.unavail_N_pool_FYM[hh] + unavail_N_FYM
+                ## surface washoff of manure pool and org N pools
+                self.manure_washoff_FYM[hh+1] = nonN_washoff_rate*self.manure_pool_FYM[hh+1]
+                self.avail_N_washoff_FYM[hh+1] = N_washoff_rate*self.avail_N_pool_FYM[hh+1]
+                self.resist_N_washoff_FYM[hh+1] = N_washoff_rate*self.resist_N_pool_FYM[hh+1]
+                self.unavail_N_washoff_FYM[hh+1] = N_washoff_rate*self.unavail_N_pool_FYM[hh+1]
 
-                    ## determining the potential of each flux
-                    emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600  ## NH3 volatlization
-                    TANwashoffidx = surf_runoff(N_surfcnc=TANsurfamount,
-                                                qrunoff=surfrunoffrate)*timestep*3600  ## TAN washoff
-                    TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[llidx,hh+1],
-                                                    qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600  ## TAN infiltration/leaching
-                    TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[llidx,hh+1],cnc2=0,
-                                        resist=self.Rdiffaq[llidx,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                    TANdiffaqdownidx[self.theta[llidx+1,hh+1]==0]=0.0
-                    NH3diffgasdownidx = False
-                    TANuptakeidx = False  ## N uptake
-                    nh3volidx,srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffgasdownidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[llidx,hh+1],
-                            flux1=emissidx,flux2=TANwashoffidx,flux3=TANinfilidx,flux4=TANdiffaqdownidx,
-                            flux5=NH3diffgasdownidx,flux6=TANuptakeidx)
-                    self.NH3flux_FYM[hh+1] = nh3volidx
-                    self.TANwashoff_FYM[hh+1] = srfrunoffidx
-                    self.TANinfil[llidx,hh+1] = subsrfleachingidx
-                    self.TANdiffusiondown[llidx,hh+1] = diffaqdownidx
-                    self.NH3diffusiondown[llidx,hh+1] = diffgasdownidx
-                    ## update TAN pool: subtracting all losses
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux_FYM[hh+1]-self.TANwashoff_FYM[hh+1]-\
-                                    self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
-                    ## get rid of rounding error
-                    self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
-                    ## updating manure water pool
-                    self.Total_water_pool_FYM[hh+1] = self.Total_water_pool_FYM[hh+1] - self.drainagerate[llidx,hh+1]*timestep*3600*1e6
-                    ## dung: feces only, no urine
-                    llidx = 1
-                    ## manure pool
-                    self.manure_pool_dung[hh+1] = self.manure_pool_dung[hh] + self.manure[hh+1]
-                    init_infil = self.manure_water[hh+1] - self.manure[hh+1]*absorb_factor
-                    init_infil = np.maximum(init_infil,0)
-                    init_water = self.manure_water[hh+1] - init_infil
-                    frac_init_infil = init_infil/manure_wc
-                    self.Total_water_pool_dung[hh+1] = self.Total_water_pool_dung[hh] + init_water + (self.rainfall[hh+1]-evap)*timestep*3600
-                    manure_minwc = self.manure_pool_dung[hh+1] * mois_coeff
-                    self.Total_water_pool_dung[hh+1] = np.maximum(self.Total_water_pool_dung[hh+1],manure_minwc)
-                    ## thichness of the manure layer
-                    z_manure = (self.manure_pool_dung[hh+1]+self.Total_water_pool_dung[hh+1])/1e6
-                    ## infiltration rate
-                    self.drainagerate[llidx,hh+1] = (self.Total_water_pool_dung[hh+1] - self.manure_pool_dung[hh+1]*absorb_factor)/(1e6*timestep*3600)
-                    self.drainagerate[llidx,hh+1] = np.maximum(self.drainagerate[llidx,hh+1],0)
-                    ## resistances
-                    self.Rdiffaq[llidx,hh+1] = ((z_manure+z_source)/2)/diffusivity_NH4(temp=self.soil_temp[0,hh+1],phase="aqueous")
-                    avail_N_dung = self.manure_N[hh+1] *f_avail
-                    resist_N_dung = self.manure_N[hh+1] *f_resist
-                    unavail_N_dung = self.manure_N[hh+1] *f_unavail
-                    self.avail_N_pool_dung[hh+1] = self.avail_N_pool_dung[hh] + avail_N_dung
-                    self.resist_N_pool_dung[hh+1] = self.resist_N_pool_dung[hh] + resist_N_dung
-                    self.unavail_N_pool_dung[hh+1] = self.unavail_N_pool_dung[hh] + unavail_N_dung
-                    ## surface washoff of manure pool and org N pools
-                    self.manure_washoff_dung[hh+1] = nonN_washoff_rate*self.manure_pool_dung[hh+1]
-                    self.avail_N_washoff_dung[hh+1] = N_washoff_rate*self.avail_N_pool_dung[hh+1]
-                    self.resist_N_washoff_dung[hh+1] = N_washoff_rate*self.resist_N_pool_dung[hh+1]
-                    self.unavail_N_washoff_dung[hh+1] = N_washoff_rate*self.unavail_N_pool_dung[hh+1]  
-                    TANprod_dung = Na_decomp_rate*self.avail_N_pool_dung[hh+1] + Nr_decomp_rate*self.resist_N_pool_dung[hh+1]
-                    ## update manure pool and org N pools
-                    self.manure_pool_dung[hh+1] = self.manure_pool_dung[hh+1] - self.manure_washoff_dung[hh+1]
-                    self.avail_N_pool_dung[hh+1] = self.avail_N_pool_dung[hh+1]*(1-Na_decomp_rate) - \
-                                                        self.avail_N_washoff_dung[hh+1]
-                    self.resist_N_pool_dung[hh+1] = self.resist_N_pool_dung[hh+1]*(1-Nr_decomp_rate) - \
-                                                        self.resist_N_washoff_dung[hh+1]
-                    self.unavail_N_pool_dung[hh+1] = self.unavail_N_pool_dung[hh+1] - self.unavail_N_washoff_dung[hh+1]
-                    
-                    ## TAN pool of soil
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh]+TANprod_dung
+                TANprod_FYM = urea_hydro_rate*self.urea_pool[llidx,hh+1]+ \
+                                            Na_decomp_rate*self.avail_N_pool_FYM[hh+1] + \
+                                            Nr_decomp_rate*self.resist_N_pool_FYM[hh+1]
+                ## update manure pool and org N pools
+                self.manure_pool_FYM[hh+1] = self.manure_pool_FYM[hh+1] - self.manure_washoff_FYM[hh+1]
+                self.avail_N_pool_FYM[hh+1] = self.avail_N_pool_FYM[hh+1]*(1-Na_decomp_rate) - \
+                                                    self.avail_N_washoff_FYM[hh+1]
+                self.resist_N_pool_FYM[hh+1] = self.resist_N_pool_FYM[hh+1]*(1-Nr_decomp_rate) - \
+                                                    self.resist_N_washoff_FYM[hh+1]
+                self.unavail_N_pool_FYM[hh+1] = self.unavail_N_pool_FYM[hh+1] - self.unavail_N_washoff_FYM[hh+1]
+                ## update urea and org N pools
+                self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]*(1 - urea_hydro_rate)
+                ## urea concentration
+                self.urea_amount[llidx,hh+1] = self.urea_pool[llidx,hh+1]/(self.Total_water_pool_FYM[hh+1]+self.manure_pool_FYM[hh+1]*Kd_manure/(manure_PD/1e3))
+                self.urea_amount[llidx,hh+1] = self.urea_amount[llidx,hh+1] * 1e6
+                ## urea concentration at the compensation point; set equivalent to the bulk concentration
+                ureasurfamount = self.urea_amount[llidx,hh+1]
+                ## determine the potential of each flux
+                ureawashoffidx = surf_runoff(N_surfcnc=ureasurfamount,
+                                                qrunoff=surfrunoffrate)*timestep*3600
+                ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[llidx,hh+1],
+                                                qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600
+                ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[llidx,hh+1],cnc2=0,
+                                                resist=self.Rdiffaq[llidx,hh+1])*timestep*3600
+                ureadiffupidx = False
+                srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[llidx,hh+1],
+                            flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)
+                self.ureawashoff_FYM[hh+1] = srfrunoffidx
+                self.ureainfil[llidx,hh+1] = subsrfleachingidx
+                self.ureadiffusiondown[llidx,hh+1] = diffaqdownidx  
+                ## update urea pool
+                self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]-self.ureawashoff_FYM[hh+1]-\
+                                        self.ureainfil[llidx,hh+1]-self.ureadiffusiondown[llidx,hh+1]
+                ## include initial infiltration
+                self.ureainfil[llidx,hh+1] = self.ureainfil[llidx,hh+1] + self.urea[hh+1] * frac_init_infil
+                ## TAN pool
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh] + TANprod_FYM 
 
-                    ## water content of the manure
-                    vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool_dung[hh+1],
-                                                            watermass=self.Total_water_pool_dung[hh+1])
-                    manurewc = np.minimum(manurewc,manure_porosity)
-                    manure_WFPS = np.minimum(manure_WFPS,1.0)
-                    ## fraction of [NH4+(aq)]
-                    fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
-                                            temp=self.soil_temp[0,hh+1],cncH=sim_ccH,kd=Kd_manure)
-                    ## nitrification
-                    self.NH4nitrif[llidx,hh+1] = (self.TAN_pool[llidx,hh+1]*fNH4)*nitrification_rate_manure(manure_temp=self.soil_temp[0,hh+1],
-                                                                        WFPS=manure_WFPS,pH=sim_pH)*timestep*3600
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1] - self.NH4nitrif[llidx,hh+1]
+                ## water content of the manure
+                vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool_FYM[hh+1],
+                                                        watermass=self.Total_water_pool_FYM[hh+1])
+                manurewc = np.minimum(manurewc,manure_porosity)
+                manure_WFPS = np.minimum(manure_WFPS,1.0)
+                ## fraction of [NH4+(aq)]
+                fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
+                                        temp=self.soil_temp[0,hh+1],cncH=sim_ccH,kd=Kd_manure)
+                ## nitrification
+                self.NH4nitrif[llidx,hh+1] = (self.TAN_pool[llidx,hh+1]*fNH4)*nitrification_rate_manure(manure_temp=self.soil_temp[0,hh+1],
+                                                                    WFPS=manure_WFPS,pH=sim_pH)*timestep*3600
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1] - self.NH4nitrif[llidx,hh+1]
+                ## TAN concentration
+                self.TAN_amount[llidx,hh+1] = self.TAN_pool[llidx,hh+1]/(self.Total_water_pool_FYM[hh+1]+self.manure_pool_FYM[hh+1]*Kd_manure/(manure_PD/1e3))
+                self.TAN_amount[llidx,hh+1] = self.TAN_amount[llidx,hh+1]*1e6
+                ## NH3 gas concentration
+                self.NH3_gas[llidx,hh+1] = KNH3*self.TAN_amount[llidx,hh+1]
+                ## TAN concentration at the compensation surface
+                TANsurfamount = self.TAN_amount[llidx,hh+1]
+                NH3surfamount = TANsurfamount*KNH3
 
-                    ## TAN and NH3 concentration
-                    KNH3 = NH3_par_coeff(temp=self.soil_temp[0,hh+1],cncH=sim_ccH)
-                    self.TAN_amount[llidx,hh+1] = self.TAN_pool[llidx,hh+1]/(self.Total_water_pool_dung[hh+1]+self.manure_pool_dung[hh+1]*Kd_manure/(manure_PD/1e3))
-                    self.TAN_amount[llidx,hh+1] = self.TAN_amount[llidx,hh+1]*1e6
-                    self.NH3_gas[llidx,hh+1] = self.TAN_amount[llidx,hh+1]*KNH3
-                    TANsurfamount = self.TAN_amount[llidx,hh+1]
-                    NH3surfamount = TANsurfamount*KNH3
-                    ## determining the potential of each flux
-                    emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600
-                    TANwashoffidx = surf_runoff(N_surfcnc=TANsurfamount,
-                                                qrunoff=surfrunoffrate)*timestep*3600  ## TAN washoff
-                    TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[llidx,hh+1],
-                                                    qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600  ## TAN infiltration/leaching
-                    TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[llidx,hh+1],cnc2=0,
-                                        resist=self.Rdiffaq[llidx,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                    TANdiffaqdownidx[self.theta[llidx+1,hh+1]==0]=0.0
-                    NH3diffgasdownidx = False
-                    TANuptakeidx = False  ## N uptake
-                    nh3volidx,srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffgasdownidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[llidx,hh+1],
-                            flux1=emissidx,flux2=TANwashoffidx,flux3=TANinfilidx,flux4=TANdiffaqdownidx,
-                            flux5=NH3diffgasdownidx,flux6=TANuptakeidx)
-                    self.NH3flux_dung[hh+1] = nh3volidx
-                    self.TANwashoff_dung[hh+1] = srfrunoffidx
-                    self.TANinfil[llidx,hh+1] = subsrfleachingidx
-                    self.TANdiffusiondown[llidx,hh+1] = diffaqdownidx
-                    self.NH3diffusiondown[llidx,hh+1] = diffgasdownidx
-                    ## update TAN pool: subtracting all losses
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux_dung[hh+1]-self.TANwashoff_dung[hh+1]-\
-                                    self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
-                    ## get rid of rounding error
-                    self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
-                    ## updating manure water pool
-                    self.Total_water_pool_dung[hh+1] = self.Total_water_pool_dung[hh+1] - self.drainagerate[llidx,hh+1]*timestep*3600*1e6
+                ## determining the potential of each flux
+                emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600  ## NH3 volatlization
+                TANwashoffidx = surf_runoff(N_surfcnc=TANsurfamount,
+                                            qrunoff=surfrunoffrate)*timestep*3600  ## TAN washoff
+                TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[llidx,hh+1],
+                                                qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600  ## TAN infiltration/leaching
+                TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[llidx,hh+1],cnc2=0,
+                                    resist=self.Rdiffaq[llidx,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
+                TANdiffaqdownidx[self.theta[llidx+1,hh+1]==0]=0.0
+                NH3diffgasdownidx = False
+                TANuptakeidx = False  ## N uptake
+                nh3volidx,srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffgasdownidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[llidx,hh+1],
+                        flux1=emissidx,flux2=TANwashoffidx,flux3=TANinfilidx,flux4=TANdiffaqdownidx,
+                        flux5=NH3diffgasdownidx,flux6=TANuptakeidx)
+                self.NH3flux_FYM[hh+1] = nh3volidx
+                self.TANwashoff_FYM[hh+1] = srfrunoffidx
+                self.TANinfil[llidx,hh+1] = subsrfleachingidx
+                self.TANdiffusiondown[llidx,hh+1] = diffaqdownidx
+                self.NH3diffusiondown[llidx,hh+1] = diffgasdownidx
+                ## update TAN pool: subtracting all losses
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux_FYM[hh+1]-self.TANwashoff_FYM[hh+1]-\
+                                self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
+                ## get rid of rounding error
+                self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
+                ## updating manure water pool
+                self.Total_water_pool_FYM[hh+1] = self.Total_water_pool_FYM[hh+1] - self.drainagerate[llidx,hh+1]*timestep*3600*1e6
+                ## dung: feces only, no urine
+                llidx = 1
+                ## manure pool
+                self.manure_pool_dung[hh+1] = self.manure_pool_dung[hh] + self.manure[hh+1]
+                init_infil = self.manure_water[hh+1] - self.manure[hh+1]*absorb_factor
+                init_infil = np.maximum(init_infil,0)
+                init_water = self.manure_water[hh+1] - init_infil
+                frac_init_infil = init_infil/manure_wc
+                self.Total_water_pool_dung[hh+1] = self.Total_water_pool_dung[hh] + init_water + (self.rainfall[hh+1]-evap)*timestep*3600
+                manure_minwc = self.manure_pool_dung[hh+1] * mois_coeff
+                self.Total_water_pool_dung[hh+1] = np.maximum(self.Total_water_pool_dung[hh+1],manure_minwc)
+                ## thichness of the manure layer
+                z_manure = (self.manure_pool_dung[hh+1]+self.Total_water_pool_dung[hh+1])/1e6
+                ## infiltration rate
+                self.drainagerate[llidx,hh+1] = (self.Total_water_pool_dung[hh+1] - self.manure_pool_dung[hh+1]*absorb_factor)/(1e6*timestep*3600)
+                self.drainagerate[llidx,hh+1] = np.maximum(self.drainagerate[llidx,hh+1],0)
+                ## resistances
+                self.Rdiffaq[llidx,hh+1] = ((z_manure+z_source)/2)/diffusivity_NH4(temp=self.soil_temp[0,hh+1],phase="aqueous")
+                avail_N_dung = self.manure_N[hh+1] *f_avail
+                resist_N_dung = self.manure_N[hh+1] *f_resist
+                unavail_N_dung = self.manure_N[hh+1] *f_unavail
+                self.avail_N_pool_dung[hh+1] = self.avail_N_pool_dung[hh] + avail_N_dung
+                self.resist_N_pool_dung[hh+1] = self.resist_N_pool_dung[hh] + resist_N_dung
+                self.unavail_N_pool_dung[hh+1] = self.unavail_N_pool_dung[hh] + unavail_N_dung
+                ## surface washoff of manure pool and org N pools
+                self.manure_washoff_dung[hh+1] = nonN_washoff_rate*self.manure_pool_dung[hh+1]
+                self.avail_N_washoff_dung[hh+1] = N_washoff_rate*self.avail_N_pool_dung[hh+1]
+                self.resist_N_washoff_dung[hh+1] = N_washoff_rate*self.resist_N_pool_dung[hh+1]
+                self.unavail_N_washoff_dung[hh+1] = N_washoff_rate*self.unavail_N_pool_dung[hh+1]  
+                TANprod_dung = Na_decomp_rate*self.avail_N_pool_dung[hh+1] + Nr_decomp_rate*self.resist_N_pool_dung[hh+1]
+                ## update manure pool and org N pools
+                self.manure_pool_dung[hh+1] = self.manure_pool_dung[hh+1] - self.manure_washoff_dung[hh+1]
+                self.avail_N_pool_dung[hh+1] = self.avail_N_pool_dung[hh+1]*(1-Na_decomp_rate) - \
+                                                    self.avail_N_washoff_dung[hh+1]
+                self.resist_N_pool_dung[hh+1] = self.resist_N_pool_dung[hh+1]*(1-Nr_decomp_rate) - \
+                                                    self.resist_N_washoff_dung[hh+1]
+                self.unavail_N_pool_dung[hh+1] = self.unavail_N_pool_dung[hh+1] - self.unavail_N_washoff_dung[hh+1]
+                
+                ## TAN pool of soil
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh]+TANprod_dung
 
-                    ##########################################
-                    ## "urine patch" scheme; level index = 2
-                    ##########################################
-                    ## urine only, no feces
-                    llidx = 2
-                    if dd_span < Days:
-                        urinepatch_ccH = self.soil_ccH[dd_span]
-                    else:
-                        urinepatch_ccH = self.soil_ccH[int(dd_span-np.floor(dd_span/Days)*Days)]
-                    KNH3 = NH3_par_coeff(temp=self.soil_temp[0,hh+1],cncH=urinepatch_ccH)
-                    self.theta[llidx,hh+1] = (self.theta[llidx,hh]*z_source + self.urine[hh+1]/1e6)/z_source
-                    self.theta[llidx,hh+1][self.theta[llidx,hh+1]>self.soil_satmoist[0,hh+1]] = self.soil_satmoist[0,hh+1][self.theta[llidx,hh+1]>self.soil_satmoist[0,hh+1]]
-                    self.drainagerate[llidx,hh+1] = np.maximum(subrunoffrate,water_drainage(theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
-                                                        Ksat=Ks_sat,fc=theta_FC,layerthickness=z_source))
+                ## water content of the manure
+                vtotal,manurewc,manure_WFPS = manure_properties(solidmass=self.manure_pool_dung[hh+1],
+                                                        watermass=self.Total_water_pool_dung[hh+1])
+                manurewc = np.minimum(manurewc,manure_porosity)
+                manure_WFPS = np.minimum(manure_WFPS,1.0)
+                ## fraction of [NH4+(aq)]
+                fNH4 = frac_NH4(theta=manurewc,theta_sat=manure_porosity,
+                                        temp=self.soil_temp[0,hh+1],cncH=sim_ccH,kd=Kd_manure)
+                ## nitrification
+                self.NH4nitrif[llidx,hh+1] = (self.TAN_pool[llidx,hh+1]*fNH4)*nitrification_rate_manure(manure_temp=self.soil_temp[0,hh+1],
+                                                                    WFPS=manure_WFPS,pH=sim_pH)*timestep*3600
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1] - self.NH4nitrif[llidx,hh+1]
 
+                ## TAN and NH3 concentration
+                KNH3 = NH3_par_coeff(temp=self.soil_temp[0,hh+1],cncH=sim_ccH)
+                self.TAN_amount[llidx,hh+1] = self.TAN_pool[llidx,hh+1]/(self.Total_water_pool_dung[hh+1]+self.manure_pool_dung[hh+1]*Kd_manure/(manure_PD/1e3))
+                self.TAN_amount[llidx,hh+1] = self.TAN_amount[llidx,hh+1]*1e6
+                self.NH3_gas[llidx,hh+1] = self.TAN_amount[llidx,hh+1]*KNH3
+                TANsurfamount = self.TAN_amount[llidx,hh+1]
+                NH3surfamount = TANsurfamount*KNH3
+                ## determining the potential of each flux
+                emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600
+                TANwashoffidx = surf_runoff(N_surfcnc=TANsurfamount,
+                                            qrunoff=surfrunoffrate)*timestep*3600  ## TAN washoff
+                TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[llidx,hh+1],
+                                                qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600  ## TAN infiltration/leaching
+                TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[llidx,hh+1],cnc2=0,
+                                    resist=self.Rdiffaq[llidx,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
+                TANdiffaqdownidx[self.theta[llidx+1,hh+1]==0]=0.0
+                NH3diffgasdownidx = False
+                TANuptakeidx = False  ## N uptake
+                nh3volidx,srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffgasdownidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[llidx,hh+1],
+                        flux1=emissidx,flux2=TANwashoffidx,flux3=TANinfilidx,flux4=TANdiffaqdownidx,
+                        flux5=NH3diffgasdownidx,flux6=TANuptakeidx)
+                self.NH3flux_dung[hh+1] = nh3volidx
+                self.TANwashoff_dung[hh+1] = srfrunoffidx
+                self.TANinfil[llidx,hh+1] = subsrfleachingidx
+                self.TANdiffusiondown[llidx,hh+1] = diffaqdownidx
+                self.NH3diffusiondown[llidx,hh+1] = diffgasdownidx
+                ## update TAN pool: subtracting all losses
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux_dung[hh+1]-self.TANwashoff_dung[hh+1]-\
+                                self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
+                ## get rid of rounding error
+                self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
+                ## updating manure water pool
+                self.Total_water_pool_dung[hh+1] = self.Total_water_pool_dung[hh+1] - self.drainagerate[llidx,hh+1]*timestep*3600*1e6
 
-                    Rdiffsrfaq = diff_resistance(distance=z_source/2,phase='aqueous',
-                                theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
-                    Rdiffsrfgas = diff_resistance(distance=z_source/2,phase='gaseous',
-                                theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
-                    self.Rdiffaq[llidx,hh+1] = diff_resistance(distance=pmids[0]-z_source/2,phase='aqueous',
-                                theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
-                    self.Rdiffgas[llidx,hh+1] = diff_resistance(distance=pmids[0]-z_source/2,phase='gaseous',
-                                theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
-                    ## urea pool
-                    self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh] + self.urea[hh+1]
-                    ## org N pools (no fecal N)
-                    self.avail_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_avail
-                    self.resist_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_resist
-                    self.unavail_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_unavail
-                    self.avail_N_pool[hh+1] = self.avail_N_pool[hh] + self.avail_N[hh+1]
-                    self.resist_N_pool[hh+1] = self.resist_N_pool[hh] + self.resist_N[hh+1]
-                    self.unavail_N_pool[hh+1] = self.unavail_N_pool[hh] + self.unavail_N[hh+1]
-                    ## surface washoff of org N pools
-                    self.avail_N_washoff[hh+1] = N_washoff_rate*self.avail_N_pool[hh+1]
-                    self.resist_N_washoff[hh+1] = N_washoff_rate*self.resist_N_pool[hh+1]
-                    self.unavail_N_washoff[hh+1] = N_washoff_rate*self.unavail_N_pool[hh+1]
-                    ## urea hydrolysis
-                    self.ureahydrolysis[llidx,hh+1] = self.urea_pool[llidx,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[0,hh+1],
-                                                                                                WFPS=1.0,
-                                                                                                delta_t=timestep)
-                    ## subtracting chemical losses
-                    self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]-self.ureahydrolysis[llidx,hh+1]
-                    ## urea concentration
-                    self.urea_amount[llidx,hh+1] = N_concentration(mN=self.urea_pool[llidx,hh+1],zlayer=z_source,
-                                                                theta=self.theta[llidx,hh+1])
-                    ## urea concentration at the compensation point
-                    ureasurfamount = surf_Ncnc(N_cnc=self.urea_amount[llidx,hh+1],rliq=Rdiffsrfaq,
-                                                    qrunoff=surfrunoffrate)
-                    ## determine the potential of each flux
-                    ureawashoffidx = surf_runoff(N_surfcnc=ureasurfamount,
-                                                    qrunoff=surfrunoffrate)*timestep*3600
-                    ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[llidx,hh+1],
-                                                    qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600
-                    ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[llidx,hh+1],cnc2=0,
-                                                    resist=self.Rdiffaq[llidx,hh+1])*timestep*3600
-                    ureadiffupidx = False
-                    srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[llidx,hh+1],
-                                flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)
-                    self.ureawashoff[hh+1] = srfrunoffidx
-                    self.ureainfil[llidx,hh+1] = subsrfleachingidx
-                    self.ureadiffusiondown[llidx,hh+1] = diffaqdownidx  
-                    ## update urea pool
-                    self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]-self.ureawashoff[hh+1]-\
-                                            self.ureainfil[llidx,hh+1]-self.ureadiffusiondown[llidx,hh+1]
-                    ## get rid of rounding error
-                    self.urea_pool[llidx,hh+1][self.urea_pool[llidx,hh+1]<0] = 0.0
-                    TANprod_soil = self.ureahydrolysis[llidx,hh+1] + \
-                                                Na_decomp_rate*self.avail_N_pool[hh+1] + \
-                                                Nr_decomp_rate*self.resist_N_pool[hh+1] 
-                    ## update org N pools
-                    self.avail_N_pool[hh+1] = self.avail_N_pool[hh+1]*(1-Na_decomp_rate)-\
-                                                        self.avail_N_washoff[hh+1]
-                    self.resist_N_pool[hh+1] = self.resist_N_pool[hh+1]*(1-Nr_decomp_rate)-\
-                                                self.resist_N_washoff[hh+1]
-                    self.unavail_N_pool[hh+1] = self.unavail_N_pool[hh+1] - self.unavail_N_washoff[hh+1]
-                    ## TAN pool
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh] + TANprod_soil
-                    fNH4 = frac_NH4(theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
-                                            temp=self.soil_temp[0,hh+1],cncH=urinepatch_ccH,kd=Kd)
-                    self.NH4nitrif[llidx,hh+1] = TAN_nitrif(tan_pool=self.TAN_pool[llidx,hh+1],temp=self.soil_temp[0,hh+1],
-                                                theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
-                                                pH=sim_pH,fert_type='manure',frac_nh4=fNH4)*timestep*3600
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1] - self.NH4nitrif[llidx,hh+1]
-                    self.TAN_amount[llidx,hh+1] = TAN_concentration(mtan=self.TAN_pool[llidx,hh+1],zlayer=z_source,
-                                                        theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],
-                                                        knh3=KNH3,kd=Kd)
-                    self.NH3_gas[llidx,hh+1] = NH3_concentration(tan_cnc=self.TAN_amount[llidx,hh+1],knh3=KNH3,
-                                                    theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1])
-                    ## TAN concentration at the compensation surface
-                    TANsurfamount = surf_TAN_cnc(tan_cnc=self.TAN_amount[llidx,hh+1],rliq=Rdiffsrfaq,rgas=Rdiffsrfgas,
-                                        knh3=KNH3,ratm=self.R_atm[hh+1],qrunoff=self.drainagerate[llidx,hh+1])
-                    NH3surfamount = TANsurfamount*KNH3
-                    ## determining the potential of each flux
-                    emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600  ## NH3 volatlization
-                    ## NH3 from soil layer is zero when slurry TAN pool is not empty
-                    emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600  ## NH3 volatlization
-                    TANwashoffidx = surf_runoff(N_surfcnc=TANsurfamount,
-                                                qrunoff=surfrunoffrate)*timestep*3600  ## TAN washoff
-                    TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[llidx,hh+1],
-                                                    qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600  ## TAN infiltration/leaching
-                    TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[llidx,hh+1],cnc2=0,
-                                        resist=self.Rdiffaq[llidx,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
-                    TANdiffaqdownidx[self.theta[llidx,hh+1]==0]=0.0
-                    NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[llidx,hh+1],cnc2=0,
-                                        resist=self.Rdiffgas[llidx,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
-                    NH3diffgasdownidx[self.theta[llidx,hh+1]==self.soil_satmoist[0,hh+1]]=0.0
-                    TANuptakeidx = False  ## N uptake
-                    nh3volidx,srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffgasdownidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[llidx,hh+1],
-                            flux1=emissidx,flux2=TANwashoffidx,flux3=TANinfilidx,flux4=TANdiffaqdownidx,
-                            flux5=NH3diffgasdownidx,flux6=TANuptakeidx)
-                    self.NH3flux[hh+1] = nh3volidx
-                    self.TANwashoff[hh+1] = srfrunoffidx
-                    self.TANinfil[llidx,hh+1] = subsrfleachingidx
-                    self.TANdiffusiondown[llidx,hh+1] = diffaqdownidx
-                    self.NH3diffusiondown[llidx,hh+1] = diffgasdownidx
-                    ## update TAN pool: subtracting all losses
-                    self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux[hh+1]-self.TANwashoff[hh+1]-\
-                                    self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
-                    ## get rid of rounding error
-                    self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
-                    
-                    ## update soil moisture 
-                    update_sw = (self.theta[llidx,hh+1]*z_source - self.drainagerate[llidx,hh+1]*timestep*3600-evap)/z_source
-                    self.theta[llidx,hh+1] = np.maximum(update_sw,self.soil_moist[0,hh+1])
+                ##########################################
+                ## "urine patch" scheme; level index = 2
+                ##########################################
+                ## urine only, no feces
+                llidx = 2
+                urinepatch_ccH = spot_ccH
+                KNH3 = NH3_par_coeff(temp=self.soil_temp[0,hh+1],cncH=urinepatch_ccH)
+                self.theta[llidx,hh+1] = (self.theta[llidx,hh]*z_source + self.urine[hh+1]/1e6)/z_source
+                self.theta[llidx,hh+1] = np.where(self.theta[llidx,hh+1]>self.soil_satmoist[0,hh+1],
+                                                  self.soil_satmoist[0,hh+1],self.theta[llidx,hh+1])
+                self.drainagerate[llidx,hh+1] = np.maximum(subrunoffrate,water_drainage(theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
+                                                    Ksat=Ks_sat,fc=theta_FC,layerthickness=z_source))
 
 
-                self.daily_output(dd_span,grazing=True)
-                self.daily_init(grazing=True)
-                ## manure and N pools re-initialise on the last day of each span loop
-                if dd_span == dd+span_day-1:
-                    
-                    if dd_span < Days:
-                        dd_spanidx = dd_span  
-                    else:
-                        dd_spanidx = int(dd_span-np.floor(dd_span/Days)*Days)
-                    ##
-                    self.o_soil_orgN_FYM[dd_spanidx] = self.avail_N_pool_FYM[-1]+self.resist_N_pool_FYM[-1]+self.unavail_N_pool_FYM[-1]
-                    self.o_soil_TAN_FYM[dd_spanidx] = self.TAN_pool[0,-1]+self.urea_pool[0,-1]
-                    self.o_soil_orgN_dung[dd_spanidx] = self.avail_N_pool_dung[-1]+self.resist_N_pool_dung[-1]+self.unavail_N_pool_dung[-1]
-                    self.o_soil_TAN_dung[dd_spanidx] = self.TAN_pool[1,-1]
-                    self.o_soil_orgN[dd_spanidx] = self.avail_N_pool[-1]+self.resist_N_pool[-1]+self.unavail_N_pool[-1]
-                    self.o_soil_TAN[dd_spanidx] = self.TAN_pool[2,-1]+self.urea_pool[2,-1]
-                    self.avail_N_pool_FYM[:] = 0.0
-                    self.resist_N_pool_FYM[:] = 0.0
-                    self.unavail_N_pool_FYM[:] = 0.0
-                    self.avail_N_pool_dung[:] = 0.0
-                    self.resist_N_pool_dung[:] = 0.0
-                    self.unavail_N_pool_dung[:] = 0.0
-                    self.avail_N_pool[:] = 0.0
-                    self.resist_N_pool[:] = 0.0
-                    self.unavail_N_pool[:] = 0.0
-                    self.TAN_pool[:] = 0.0
-                    self.urea_pool[:] = 0.0
-                    ## concentrations
-                    self.TAN_amount[:] = 0.0
-                    self.NH3_gas[:] = 0.0
-                    self.urea_amount[:] = 0.0
-                    ## reinitialise soil pH
-                    self.soil_pH[:] = 0.0
-                    self.soil_ccH[:] = 0.0
- 
+                Rdiffsrfaq = diff_resistance(distance=z_source/2,phase='aqueous',
+                            theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
+                Rdiffsrfgas = diff_resistance(distance=z_source/2,phase='gaseous',
+                            theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
+                self.Rdiffaq[llidx,hh+1] = diff_resistance(distance=pmids[0]-z_source/2,phase='aqueous',
+                            theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
+                self.Rdiffgas[llidx,hh+1] = diff_resistance(distance=pmids[0]-z_source/2,phase='gaseous',
+                            theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],temp=self.soil_temp[0,hh+1])
+                ## urea pool
+                self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh] + self.urea[hh+1]
+                ## org N pools (no fecal N)
+                self.avail_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_avail
+                self.resist_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_resist
+                self.unavail_N[hh+1] = (self.urine_N[hh+1]-self.urea[hh+1])*f_unavail
+                self.avail_N_pool[hh+1] = self.avail_N_pool[hh] + self.avail_N[hh+1]
+                self.resist_N_pool[hh+1] = self.resist_N_pool[hh] + self.resist_N[hh+1]
+                self.unavail_N_pool[hh+1] = self.unavail_N_pool[hh] + self.unavail_N[hh+1]
+                ## surface washoff of org N pools
+                self.avail_N_washoff[hh+1] = N_washoff_rate*self.avail_N_pool[hh+1]
+                self.resist_N_washoff[hh+1] = N_washoff_rate*self.resist_N_pool[hh+1]
+                self.unavail_N_washoff[hh+1] = N_washoff_rate*self.unavail_N_pool[hh+1]
+                ## urea hydrolysis
+                self.ureahydrolysis[llidx,hh+1] = self.urea_pool[llidx,hh+1]*urea_hydrolysis_rate(temp=self.soil_temp[0,hh+1],
+                                                                                            WFPS=1.0,
+                                                                                            delta_t=timestep)
+                ## subtracting chemical losses
+                self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]-self.ureahydrolysis[llidx,hh+1]
+                ## urea concentration
+                self.urea_amount[llidx,hh+1] = N_concentration(mN=self.urea_pool[llidx,hh+1],zlayer=z_source,
+                                                            theta=self.theta[llidx,hh+1])
+                ## urea concentration at the compensation point
+                ureasurfamount = surf_Ncnc(N_cnc=self.urea_amount[llidx,hh+1],rliq=Rdiffsrfaq,
+                                                qrunoff=surfrunoffrate)
+                ## determine the potential of each flux
+                ureawashoffidx = surf_runoff(N_surfcnc=ureasurfamount,
+                                                qrunoff=surfrunoffrate)*timestep*3600
+                ureainfilidx = subsurf_leaching(N_cnc=self.urea_amount[llidx,hh+1],
+                                                qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600
+                ureadiffdownidx = N_diffusion(cnc1=self.urea_amount[llidx,hh+1],cnc2=0,
+                                                resist=self.Rdiffaq[llidx,hh+1])*timestep*3600
+                ureadiffupidx = False
+                srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffaqupidx = N_pathways(mN=self.urea_pool[llidx,hh+1],
+                            flux1=ureawashoffidx,flux2=ureainfilidx,flux3=ureadiffdownidx,flux4=ureadiffupidx)
+                self.ureawashoff[hh+1] = srfrunoffidx
+                self.ureainfil[llidx,hh+1] = subsrfleachingidx
+                self.ureadiffusiondown[llidx,hh+1] = diffaqdownidx  
+                ## update urea pool
+                self.urea_pool[llidx,hh+1] = self.urea_pool[llidx,hh+1]-self.ureawashoff[hh+1]-\
+                                        self.ureainfil[llidx,hh+1]-self.ureadiffusiondown[llidx,hh+1]
+                ## get rid of rounding error
+                self.urea_pool[llidx,hh+1][self.urea_pool[llidx,hh+1]<0] = 0.0
+                TANprod_soil = self.ureahydrolysis[llidx,hh+1] + \
+                                            Na_decomp_rate*self.avail_N_pool[hh+1] + \
+                                            Nr_decomp_rate*self.resist_N_pool[hh+1] 
+                ## update org N pools
+                self.avail_N_pool[hh+1] = self.avail_N_pool[hh+1]*(1-Na_decomp_rate)-\
+                                                    self.avail_N_washoff[hh+1]
+                self.resist_N_pool[hh+1] = self.resist_N_pool[hh+1]*(1-Nr_decomp_rate)-\
+                                            self.resist_N_washoff[hh+1]
+                self.unavail_N_pool[hh+1] = self.unavail_N_pool[hh+1] - self.unavail_N_washoff[hh+1]
+                ## TAN pool
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh] + TANprod_soil
+                fNH4 = frac_NH4(theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
+                                        temp=self.soil_temp[0,hh+1],cncH=urinepatch_ccH,kd=Kd)
+                self.NH4nitrif[llidx,hh+1] = TAN_nitrif(tan_pool=self.TAN_pool[llidx,hh+1],temp=self.soil_temp[0,hh+1],
+                                            theta=self.theta[llidx,hh+1],theta_sat=self.soil_satmoist[0,hh+1],
+                                            pH=sim_pH,fert_type='manure',frac_nh4=fNH4)*timestep*3600
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1] - self.NH4nitrif[llidx,hh+1]
+                self.TAN_amount[llidx,hh+1] = TAN_concentration(mtan=self.TAN_pool[llidx,hh+1],zlayer=z_source,
+                                                    theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1],
+                                                    knh3=KNH3,kd=Kd)
+                self.NH3_gas[llidx,hh+1] = NH3_concentration(tan_cnc=self.TAN_amount[llidx,hh+1],knh3=KNH3,
+                                                theta_sat=self.soil_satmoist[0,hh+1],theta=self.theta[llidx,hh+1])
+                ## TAN concentration at the compensation surface
+                TANsurfamount = surf_TAN_cnc(tan_cnc=self.TAN_amount[llidx,hh+1],rliq=Rdiffsrfaq,rgas=Rdiffsrfgas,
+                                    knh3=KNH3,ratm=self.R_atm[hh+1],qrunoff=self.drainagerate[llidx,hh+1])
+                NH3surfamount = TANsurfamount*KNH3
+                ## determining the potential of each flux
+                emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600  ## NH3 volatlization
+                ## NH3 from soil layer is zero when slurry TAN pool is not empty
+                emissidx = NH3_vol(nh3_surfcnc=NH3surfamount,ratm=self.R_atm[hh+1])*timestep*3600  ## NH3 volatlization
+                TANwashoffidx = surf_runoff(N_surfcnc=TANsurfamount,
+                                            qrunoff=surfrunoffrate)*timestep*3600  ## TAN washoff
+                TANinfilidx = subsurf_leaching(N_cnc=self.TAN_amount[llidx,hh+1],
+                                                qsubrunoff=self.drainagerate[llidx,hh+1])*timestep*3600  ## TAN infiltration/leaching
+                TANdiffaqdownidx = N_diffusion(cnc1=self.TAN_amount[llidx,hh+1],cnc2=0,
+                                    resist=self.Rdiffaq[llidx,hh+1])*timestep*3600  ## TAN aqueous downwards diffusion
+                TANdiffaqdownidx[self.theta[llidx,hh+1]==0]=0.0
+                NH3diffgasdownidx = N_diffusion(cnc1=self.NH3_gas[llidx,hh+1],cnc2=0,
+                                    resist=self.Rdiffgas[llidx,hh+1])*timestep*3600  ## NH3 gaseous downwards diffusion
+                NH3diffgasdownidx[self.theta[llidx,hh+1]==self.soil_satmoist[0,hh+1]]=0.0
+                TANuptakeidx = False  ## N uptake
+                nh3volidx,srfrunoffidx,subsrfleachingidx,diffaqdownidx,diffgasdownidx,uptakeidx = TAN_pathways(mN=self.TAN_pool[llidx,hh+1],
+                        flux1=emissidx,flux2=TANwashoffidx,flux3=TANinfilidx,flux4=TANdiffaqdownidx,
+                        flux5=NH3diffgasdownidx,flux6=TANuptakeidx)
+                self.NH3flux[hh+1] = nh3volidx
+                self.TANwashoff[hh+1] = srfrunoffidx
+                self.TANinfil[llidx,hh+1] = subsrfleachingidx
+                self.TANdiffusiondown[llidx,hh+1] = diffaqdownidx
+                self.NH3diffusiondown[llidx,hh+1] = diffgasdownidx
+                ## update TAN pool: subtracting all losses
+                self.TAN_pool[llidx,hh+1] = self.TAN_pool[llidx,hh+1]-self.NH3flux[hh+1]-self.TANwashoff[hh+1]-\
+                                self.TANinfil[llidx,hh+1]-self.TANdiffusiondown[llidx,hh+1]-self.NH3diffusiondown[llidx,hh+1]
+                ## get rid of rounding error
+                self.TAN_pool[llidx,hh+1] = np.maximum(self.TAN_pool[llidx,hh+1],0.0)
+                
+                ## update soil moisture 
+                update_sw = (self.theta[llidx,hh+1]*z_source - self.drainagerate[llidx,hh+1]*timestep*3600-evap)/z_source
+                self.theta[llidx,hh+1] = np.maximum(update_sw,self.soil_moist[0,hh+1])
+
+
+            self.daily_output(dd_span,grazing=True)
+            self.daily_init(grazing=True)
+            ## the spot deposited span_day-1 days ago ends today: its manure org N and TAN (incl. urea)
+            ## left in each scheme enter the soil
+            dd_end = dd_span-span_day+1
+            if dd_end >= pass_start:
+                slot = dd_end % nspot
+                dd_spanidx = day_of_year(dd_span)
+                self.o_soil_orgN_FYM[dd_spanidx] = self.avail_N_pool_FYM[-1,slot]+self.resist_N_pool_FYM[-1,slot]+self.unavail_N_pool_FYM[-1,slot]
+                self.o_soil_TAN_FYM[dd_spanidx] = self.TAN_pool[0,-1,slot]+self.urea_pool[0,-1,slot]
+                self.o_soil_orgN_dung[dd_spanidx] = self.avail_N_pool_dung[-1,slot]+self.resist_N_pool_dung[-1,slot]+self.unavail_N_pool_dung[-1,slot]
+                self.o_soil_TAN_dung[dd_spanidx] = self.TAN_pool[1,-1,slot]
+                self.o_soil_orgN[dd_spanidx] = self.avail_N_pool[-1,slot]+self.resist_N_pool[-1,slot]+self.unavail_N_pool[-1,slot]
+                self.o_soil_TAN[dd_spanidx] = self.TAN_pool[2,-1,slot]+self.urea_pool[2,-1,slot]
+                spot_dep[slot] = -1
+                spot_marked[slot] = False
+                self.clear_spot(slot)
+
         return
 
     def land_sim_reshape(self,sim_result):
