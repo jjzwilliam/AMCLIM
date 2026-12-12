@@ -54,7 +54,7 @@ evaporation read as hourly values) and the EULER set-up.
   run each was a 730 × 360 × 720 array of 1.5 GB in every rank); the soil pH after application is six
   shifted assignments instead of a loop over all days; the flux limiter and other hourly helpers skip
   `np.nan_to_num`'s per-call overhead. `tests/run_testbox.py --bands N` runs LAND cases as N latitude
-  bands. No change in results; chemical fertiliser runs on the test box take about 40% of the time.
+  bands. No change in results; a chemical fertiliser run on the IGP test box takes 37 s instead of 64 s.
 - **One run script** ([#8](https://github.com/jjzwilliam/AMCLIM/pull/8)): `amclim_run.py chemfert|manure|grazing|housing ...` runs every
   module; `MODULES/OUTPUT.py` (`write_output`) gathers and writes the daily fields for all LAND runs,
   replacing the copied gather/write blocks; housing and storage cases are a table instead of 14
