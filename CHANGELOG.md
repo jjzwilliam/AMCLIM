@@ -78,8 +78,8 @@ evaporation read as hourly values) and the EULER set-up.
   shifted assignments instead of a loop over all days; the flux limiter and other hourly helpers skip
   `np.nan_to_num`'s per-call overhead. `tests/run_testbox.py --bands N` runs LAND cases as N latitude
   bands. `field_var_fill` (gap filling of met fields) works on NumPy arrays. No change in results; on the
-  test boxes a chemical fertiliser run takes 37 s instead of 64 s and dairy housing and storage 66 s
-  instead of 187 s.
+  test boxes a chemical fertiliser run takes 29 s instead of 50 s and dairy housing and storage 46 s
+  instead of 89 s.
 - **One run script** ([#8](https://github.com/jjzwilliam/AMCLIM/pull/8)): `amclim_run.py chemfert|manure|grazing|housing ...` runs every
   module; `MODULES/OUTPUT.py` (`write_output`) gathers and writes the daily fields for all LAND runs,
   replacing the copied gather/write blocks; housing and storage cases are a table instead of 14
