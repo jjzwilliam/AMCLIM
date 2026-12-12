@@ -279,6 +279,25 @@ def soil_pH_postapp(base_pH,app_timing_map,fert_pH=8.5):
             pH_postapp[kk:nt+kk][app] = fert_pH - ((kk-2)/5)*(fert_pH - base[app])
     pH_postapp[pH_postapp<base_pH] = base_pH[pH_postapp<base_pH]
     return pH_postapp
+## H+ concentration of the urine patch of each grazing spot on one day: the soil pH after a deposit
+## (soil_pH_postapp) looked up by the age of the spot in days. base_pH is [lat,lon]; spot_age and
+## spot_marked are per spot (age -1: no spot in the slot); the raised pH applies in the first year
+## of the run only, as with the [time,lat,lon] map indexed by day of year
+def urine_patch_ccH(base_pH,spot_age,spot_marked,first_year,fert_pH=8.5):
+    ## days without a raised pH: base pH where it is above 0, else 0 (as soil_pH_postapp gives)
+    pH = np.zeros((len(spot_age),)+base_pH.shape)
+    pH[:] = np.where(0.0<base_pH,base_pH,0.0)
+    if first_year:
+        for ss in range(len(spot_age)):
+            age = spot_age[ss]
+            if spot_marked[ss] and 1 <= age <= 6:
+                if age <= 2:
+                    raised = np.full(base_pH.shape,fert_pH)
+                else:
+                    raised = fert_pH - ((age-2)/5)*(fert_pH - base_pH)
+                raised[raised<base_pH] = base_pH[raised<base_pH]
+                pH[ss] = raised
+    return 10**(-pH)
 ## EMPIRICAL - soil characteristics: adsorption coefficient of NH4+ on soil particles
 ## clay_content in %
 def ammonium_adsorption(clay_content):
