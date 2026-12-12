@@ -57,6 +57,14 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
+- **Only cells with N input, and balanced MPI bands** (Phase 4c). LAND now computes only the cells
+  of a rank's band where N is applied (fertiliser, manure or grazing excreta), not every land and
+  ocean cell of the band, and each rank gets a band with about the same number of such cells instead
+  of an equal number of rows (`MODULES/BANDS.py`). Outputs are identical, except that the urease
+  factor M is now NaN in cells with no N applied. `AMCLIM_ACTIVE_CELLS=0` and
+  `AMCLIM_BALANCE_BANDS=0` switch these off. The number of ranks no longer has to divide the number
+  of rows. The test boxes are almost fully cropped, so they barely gain; in a global run most cells of
+  a band are ocean or carry no crop, and the slowest rank no longer has a band full of cropland.
 - **Grazing spots simulated together** (Phase 4b). The 60 spots that are alive on a day (one per
   deposit day) are one extra array dimension, so a grazing run goes through the days and hours once
   instead of once per spot. Results are the same as before to round-off (relative difference below
