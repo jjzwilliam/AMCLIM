@@ -163,6 +163,9 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
 
     nlat, nlon, lat0, lon0 = grid_of_box(args.input_dir)
+    # outputs written by the model's own writers (housing, storage) exactly as computed, so that runs
+    # can be compared bit for bit; set AMCLIM_OUTPUT_DTYPE=float32 to check the production setting
+    os.environ.setdefault("AMCLIM_OUTPUT_DTYPE", "float64")
     os.environ.update(AMCLIM_INPUT_PATH=os.path.abspath(args.input_dir),
                       AMCLIM_OUTPUT_PATH=os.path.abspath(args.output_dir),
                       AMCLIM_YEAR=str(args.year), AMCLIM_NLAT=str(nlat), AMCLIM_NLON=str(nlon),

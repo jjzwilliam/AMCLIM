@@ -2,6 +2,7 @@ from INPUT.input import *
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
+from MODULES.OUTPUT import output_encoding
 import MODULES.UREASE as UREASE
 import sys
 
@@ -734,8 +735,8 @@ class LAND_module:
             outds.nitN_area["unit"] = 'm^2'
             outds.nitN_area["long name"] = 'Nitrate fertilizer area'
 
-            comp = dict(zlib=True, complevel=9)
-            encoding = {var: comp for var in outds.data_vars}
+            ## read back as model input: kept float64
+            encoding = output_encoding(outds,keep_float64=True)
 
             outds.to_netcdf(output_path+'chemfertinfo.'+str(crop)+'.'+str(yearofsim)+'.nc',encoding=encoding)
             print("ncfile saved.")

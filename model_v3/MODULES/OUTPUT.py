@@ -36,9 +36,21 @@ def gather_field(comm,data,nan_to_num=False):
         return np.transpose(recv.reshape((NLAT,ND,NLON)),(1,0,2))
     return None
 
+## netCDF encoding of the data variables of an output dataset: zlib at CONFIG_output_complevel and, for
+## floating-point variables, CONFIG_output_dtype; keep_float64=True for files read back as model input
+def output_encoding(ds,keep_float64=False,complevel=None):
+    level = CONFIG.CONFIG_output_complevel if complevel is None else complevel
+    encoding = {}
+    for var in ds.data_vars:
+        enc = dict(zlib=True,complevel=level)
+        if not keep_float64 and np.issubdtype(ds[var].dtype,np.floating):
+            enc["dtype"] = CONFIG.CONFIG_output_dtype
+        encoding[var] = enc
+    return encoding
+
 ## gather the fields of all ranks and write them on rank 0 to <output_path><filename>;
 ## attrs: global attributes after model_version (e.g. description, info), units="gN per grid" is added
-def write_output(comm,fields,filename,attrs,nan_to_num=False,complevel=9):
+def write_output(comm,fields,filename,attrs,nan_to_num=False,complevel=None):
     gathered = [(ff,gather_field(comm,ff.data,nan_to_num=nan_to_num)) for ff in fields]
     if comm.Get_rank() != 0:
         return None
@@ -56,7 +68,7 @@ def write_output(comm,fields,filename,attrs,nan_to_num=False,complevel=9):
     for ff,arr in gathered:
         outds[ff.name].attrs["unit"] = ff.unit
         outds[ff.name].attrs["long name"] = ff.long_name
-    encoding = {var: dict(zlib=True,complevel=complevel) for var in outds.data_vars}
+    encoding = output_encoding(outds,complevel=complevel)
     full_path = CONFIG.output_path+filename
     outds.to_netcdf(path=str(full_path),mode="w",encoding=encoding)
     print("ncfile saved:",full_path)

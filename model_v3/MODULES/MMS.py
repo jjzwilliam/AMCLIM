@@ -6,6 +6,7 @@ from INPUT.input import *
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
+from MODULES.OUTPUT import output_encoding
 
 ## this refers to the storage surface area in farms relative to the housing area
 ## e.g., mms_indoor_solid = 0.2, 
@@ -1162,8 +1163,7 @@ class MMS_module:
                 outds.sourcearea.attrs["unit"] = 'm2'
                 outds.sourcearea.attrs["long name"] = 'Source area for NH3 emission from '+mms_cat+" "+phase
         
-        comp = dict(zlib=True, complevel=9)
-        encoding = {var: comp for var in outds.data_vars}
+        encoding = output_encoding(outds)
 
         outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+'.'+mms_cat+'.'+phase+insitu+\
                             '.'+str(sim_year)+'.nc',encoding=encoding)
@@ -1205,8 +1205,7 @@ class MMS_module:
                 ),
             )
 
-        comp = dict(zlib=True, complevel=9)
-        encoding = {var: comp for var in outds.data_vars}
+        encoding = output_encoding(outds,keep_float64=True)  ## read back by LAND
 
         outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+'.'+mms_cat+'.'+phase+\
                             '.'+str(sim_year)+'.manureapp.nc',encoding=encoding)
@@ -1266,8 +1265,7 @@ class MMS_module:
                 ),
             )
 
-        comp = dict(zlib=True, complevel=9)
-        encoding = {var: comp for var in outds.data_vars}
+        encoding = output_encoding(outds)
 
         outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+\
                             '.MMSpathway.'+str(sim_year)+'.nc',encoding=encoding)

@@ -57,6 +57,14 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
+- **Lighter output files** (Phase 4d; results rounded). The daily output fields are written as
+  float32 at zlib level 4 instead of float64 at level 9 (`CONFIG_output_dtype`,
+  `CONFIG_output_complevel`, or `AMCLIM_OUTPUT_DTYPE` and `AMCLIM_OUTPUT_COMPLEVEL`). Values keep about
+  7 significant digits (largest relative change on the test boxes 6e-8). For one global daily field,
+  writing takes about 6 s instead of 125 s and the file is about half the size. Files that LAND reads
+  back as input (`*.manureapp.nc`, `chemfertinfo.*.nc`) stay float64, so LAND results do not change.
+  `tests/run_testbox.py` writes float64 unless `AMCLIM_OUTPUT_DTYPE` is set, so test runs still
+  compare bit for bit.
 - **Only cells with N input, and balanced MPI bands** (Phase 4c). LAND now computes only the cells
   of a rank's band where N is applied (fertiliser, manure or grazing excreta), not every land and
   ocean cell of the band, and each rank gets a band with about the same number of such cells instead
