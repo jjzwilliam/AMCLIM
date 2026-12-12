@@ -65,6 +65,12 @@ CONFIG_active_cells = os.environ.get("AMCLIM_ACTIVE_CELLS", "1").strip().lower()
 ## instead of bands of equal size. Needs CONFIG_active_cells. Results are the same either way.
 ## Environment variable AMCLIM_BALANCE_BANDS=0 switches it off.
 CONFIG_balance_bands = os.environ.get("AMCLIM_BALANCE_BANDS", "1").strip().lower() in ("1", "true", "yes", "on")
+## Output files: data type and zlib level of the daily fields (MODULES/OUTPUT.output_encoding). float32
+## keeps about 7 significant digits; "float64" writes them exactly as computed (v1.0 wrote float64 at
+## level 9). Files that LAND reads back as input (manureapp, chemfertinfo) stay float64.
+## Environment variables AMCLIM_OUTPUT_DTYPE and AMCLIM_OUTPUT_COMPLEVEL override them.
+CONFIG_output_dtype = os.environ.get("AMCLIM_OUTPUT_DTYPE", "float32")
+CONFIG_output_complevel = int(os.environ.get("AMCLIM_OUTPUT_COMPLEVEL", "4"))
 ## grazing: deposit days (spots) simulated together in one pass over the days. 0 means all of them,
 ## which reads the met data least often; memory for the spot arrays grows with min(this, 60), about
 ## 1 MB per grid cell at 60, so a smaller value (e.g. 15) lowers memory per rank for a few more reads

@@ -7,6 +7,7 @@ from INPUT.input import *
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
+from MODULES.OUTPUT import output_encoding
 
 ###################################
 ## housing parameters
@@ -1175,8 +1176,7 @@ class HOUSING_MODULE:
                 outds.grazing_N.attrs["unit"] = 'gN/day'
                 outds.grazing_N.attrs["long name"] = 'Excreted N while grazing'
 
-        comp = dict(zlib=True, complevel=9)
-        encoding = {var: comp for var in outds.data_vars}
+        encoding = output_encoding(outds)
         print("xarray saved.")
         outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+'.'+housing_type+with_litter+insitu+\
                             '.'+str(sim_year)+'.nc',encoding=encoding)
