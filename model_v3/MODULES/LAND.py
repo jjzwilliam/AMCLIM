@@ -945,6 +945,8 @@ class LAND_module:
             self.resist_N_pool_FYM[0] = self.resist_N_pool_FYM[-1]
             self.unavail_N_pool_FYM[0] = self.unavail_N_pool_FYM[-1]
             self.manure_pool_dung[0] = self.manure_pool_dung[-1]
+            self.Total_water_pool_FYM[0] = self.Total_water_pool_FYM[-1]
+            self.Total_water_pool_dung[0] = self.Total_water_pool_dung[-1]
             self.avail_N_pool_dung[0] = self.avail_N_pool_dung[-1]
             self.resist_N_pool_dung[0] = self.resist_N_pool_dung[-1]
             self.unavail_N_pool_dung[0] = self.unavail_N_pool_dung[-1]
@@ -1812,6 +1814,16 @@ class LAND_module:
                 self.theta[0,1:] = np.copy(self.soil_moist[0,1:])
                 self.theta[1,1:] = np.copy(self.soil_moist[0,1:]) 
 
+                ## each spot starts clean on its deposit day: no manure, manure water or extra urine-patch
+                ## moisture is left from the spot simulated before it (its N pools were reset at its end)
+                if dd_span == dd:
+                    self.manure_pool_FYM[:] = 0.0
+                    self.manure_pool_dung[:] = 0.0
+                    self.Total_water_pool_FYM[:] = 0.0
+                    self.Total_water_pool_dung[:] = 0.0
+                    self.theta[2,0] = self.soil_moist[0,1]
+                    self.theta[2,1:] = self.soil_moist[0,1:]
+
                 ## manure and N deposited on the field on the first day of each span loop
                 if dd_span == dd:
                     if dd_span < Days:
@@ -2002,7 +2014,7 @@ class LAND_module:
                     ## dung: feces only, no urine
                     llidx = 1
                     ## manure pool
-                    self.manure_pool_dung[hh+1] = self.manure_pool[hh] + self.manure[hh+1]
+                    self.manure_pool_dung[hh+1] = self.manure_pool_dung[hh] + self.manure[hh+1]
                     init_infil = self.manure_water[hh+1] - self.manure[hh+1]*absorb_factor
                     init_infil = np.maximum(init_infil,0)
                     init_water = self.manure_water[hh+1] - init_infil
