@@ -236,7 +236,7 @@ def manure_properties(solidmass,watermass):
     vtotal = solidmass/(manure_BD*1e3)
     ## gravimetric water content of manure
     theta_g = watermass/solidmass
-    theta_g = np.nan_to_num(theta_g)
+    theta_g = nan_to_num_fast(theta_g)
     ## volumetric water content
     theta_v = theta_g*manure_BD/rho_water
     ## WFPS: volumetric water content/porosity
@@ -245,7 +245,7 @@ def manure_properties(solidmass,watermass):
 ## manure DM content
 def manure_DM(solidmass,watermass):
     frac_DM = solidmass/(solidmass+watermass)
-    frac_DM = np.nan_to_num(frac_DM)
+    frac_DM = nan_to_num_fast(frac_DM)
     return frac_DM
 ## manure minimum moisture
 def min_manurewc(temp,rhum):

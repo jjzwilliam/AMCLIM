@@ -118,15 +118,23 @@ class MetReader:
             return ds[var][hhidx:hhidx+24]
         return ds[var][hhidx:hhidx+24,self.plat1:self.plat2,:]
 
-## 10-day running mean of the daily minimum 2m air temperature (K), all rows; the first 10 days
-## (NaN after the rolling mean) are interpolated between the last day and day 10
+    ## the same as a NumPy array (arithmetic on it skips xarray's overhead)
+    def hourly_values(self,name,dayidx):
+        return self.hourly(name,dayidx).values
+
+## 10-day running mean of the daily minimum 2m air temperature (K); the first 10 days (NaN after
+## the rolling mean) are interpolated between the last day and day 10. All rows, or only the rows
+## plat1:plat2 of one rank's latitude band (each cell is computed on its own, so the values match)
 @_lru_cache(maxsize=None)
-def _tempmin10d_running():
-    tempmin = temp_file.t2m.resample(time="D").min()
+def _tempmin10d_running(plat1=None,plat2=None):
+    t2m = temp_file.t2m
+    if plat1 is not None or plat2 is not None:
+        t2m = t2m[:,plat1:plat2,:]
+    tempmin = t2m.resample(time="D").min()
     tempmin10d = tempmin.rolling(time=10).mean().values
     for dd in np.arange(0,10):
         tempmin10d[dd] = tempmin10d[-1] + dd*(tempmin10d[10] - tempmin10d[-1])/10
     return tempmin10d
 
-def tempmin10d_running():
-    return np.copy(_tempmin10d_running())
+def tempmin10d_running(plat1=None,plat2=None):
+    return np.copy(_tempmin10d_running(plat1,plat2))

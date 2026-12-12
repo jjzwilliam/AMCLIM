@@ -23,6 +23,20 @@ if module_path not in sys.path:
 from CONFIG.config import *
 from INPUT.input import *
 from MODULES.FUNC import *
+## np.nan_to_num(x) with its defaults (NaN to 0, +/-inf to the largest/smallest float) without its
+## per-call overhead; used in functions that run several times per layer and hour
+def nan_to_num_fast(x):
+    if np.ndim(x) == 0 or not isinstance(x,np.ndarray) or x.dtype.kind != 'f':
+        return np.nan_to_num(x)
+    x = np.array(x,copy=True)
+    bad = ~np.isfinite(x)
+    if bad.any():
+        info = np.finfo(x.dtype)
+        x[np.isnan(x)] = 0.0
+        x[x == np.inf] = info.max
+        x[x == -np.inf] = info.min
+    return x
+
 ## EMPIRICAL - rate: urea hydrolysis to TAN; temp in degC, delta_t is the time step, i.e 1 hour, daily res: delta_t=24
 def urea_hydrolysis_rate(temp,WFPS,delta_t,k_h=0.23): 
     ## DEFAULT:k_h equals 0.23 per hour at 20 degC for livestock urine; Goh and Sherlock, 1985; Muck, 1981;
@@ -30,9 +44,9 @@ def urea_hydrolysis_rate(temp,WFPS,delta_t,k_h=0.23):
     ##                                                                  Bolado et al., 2005; Cortus et al., 2008; Dutta et al., 2016
     ## Ah_t is a temeprature scaling factor for k_h; temperature dependence Q10 is ~2. 
     Ah_t = 0.25 * np.exp(0.0693*temp)
-    WFPS = np.nan_to_num(WFPS)
+    WFPS = nan_to_num_fast(WFPS)
     hydrolysis_rate = (1 - np.exp((-k_h*WFPS*delta_t)*Ah_t))
-    hydrolysis_rate = np.nan_to_num(hydrolysis_rate)
+    hydrolysis_rate = nan_to_num_fast(hydrolysis_rate)
     return hydrolysis_rate
 
 #####################
@@ -118,67 +132,43 @@ def N_diffusion(cnc1,cnc2,resist):
     diffusion = np.maximum(diffusion,0.0)
     return diffusion
 
+## non-finite values (NaN, +inf, -inf) set to 0; same result as np.nan_to_num(x,posinf=0.0,neginf=0.0)
+## for float arrays, without its per-call overhead (these run several times per layer and hour)
+def finite_or_zero(x):
+    x = np.array(x,copy=True)
+    x[~np.isfinite(x)] = 0.0
+    return x
+
+## scale the potential fluxes down where together they exceed the pool mN
+def _limit_to_pool(mN,fluxes):
+    fluxes = [finite_or_zero(ff) if ff is not False else False for ff in fluxes]
+    ## summed in the same order as flux1+flux2+...
+    totalidx = fluxes[0]
+    for ff in fluxes[1:]:
+        totalidx = totalidx + ff
+    massidx = mN-totalidx
+    neg = massidx<0
+    if neg.any():
+        for ff in fluxes:
+            if ff is not False:
+                ff[neg] = (ff[neg]/totalidx[neg])*mN[neg]
+    return fluxes
+
 ## flux1: [NH3 volatalization] or [NH3 upwards diffusion]
 ## flux2: [TAN washoff] or [TAN upwards diffusion]
 ## flux3: [TAN infiltration/leaching]
 ## flux4: [TAN downwards diffusion]
 ## flux5: [NH3 downwards diffusion]
-## flux6: [ammonium uptake]
+## flux6: [ammonium uptake]
 def TAN_pathways(mN,flux1=False,flux2=False,flux3=False,flux4=False,flux5=False,flux6=False):
-    if flux1 is not False:
-        flux1 = np.nan_to_num(flux1,posinf=0.0, neginf=0.0)
-    if flux2 is not False:
-        flux2 = np.nan_to_num(flux2,posinf=0.0, neginf=0.0)
-    if flux3 is not False:
-        flux3 = np.nan_to_num(flux3,posinf=0.0, neginf=0.0)
-    if flux4 is not False:
-        flux4 = np.nan_to_num(flux4,posinf=0.0, neginf=0.0)
-    if flux5 is not False:
-        flux5 = np.nan_to_num(flux5,posinf=0.0, neginf=0.0)
-    if flux6 is not False:
-        flux6 = np.nan_to_num(flux6,posinf=0.0, neginf=0.0)
-    
-    totalidx = flux1+flux2+flux3+flux4+flux5+flux6
-    massidx = mN-totalidx
-    if flux1 is not False:
-        flux1[massidx<0] = (flux1[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux2 is not False:
-        flux2[massidx<0] = (flux2[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux3 is not False:
-        flux3[massidx<0] = (flux3[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux4 is not False:
-        flux4[massidx<0] = (flux4[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux5 is not False:
-        flux5[massidx<0] = (flux5[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux6 is not False:
-        flux6[massidx<0] = (flux6[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    return flux1,flux2,flux3,flux4,flux5,flux6
+    return tuple(_limit_to_pool(mN,[flux1,flux2,flux3,flux4,flux5,flux6]))
 
 ## flux1: [urea/NO3 washoff] or [NO3 uptake]
 ## flux2: [urea/NO3 upwards diffusion]
 ## flux3: [urea/NO3 infiltration/leaching]
 ## flux4: [urea/NO3 downwards diffusion]
 def N_pathways(mN,flux1=False,flux2=False,flux3=False,flux4=False):
-    if flux1 is not False:
-        flux1 = np.nan_to_num(flux1,posinf=0.0, neginf=0.0)
-    if flux2 is not False:
-        flux2 = np.nan_to_num(flux2,posinf=0.0, neginf=0.0)
-    if flux3 is not False:
-        flux3 = np.nan_to_num(flux3,posinf=0.0, neginf=0.0)
-    if flux4 is not False:
-        flux4 = np.nan_to_num(flux4,posinf=0.0, neginf=0.0)
-
-    totalidx = flux1+flux2+flux3+flux4
-    massidx = mN-totalidx
-    if flux1 is not False:
-        flux1[massidx<0] = (flux1[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux2 is not False:
-        flux2[massidx<0] = (flux2[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux3 is not False:
-        flux3[massidx<0] = (flux3[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    if flux4 is not False:
-        flux4[massidx<0] = (flux4[massidx<0]/totalidx[massidx<0])*mN[massidx<0]
-    return flux1,flux2,flux3,flux4
+    return tuple(_limit_to_pool(mN,[flux1,flux2,flux3,flux4]))
 
 ############################
 ## Other physical/chemical 
