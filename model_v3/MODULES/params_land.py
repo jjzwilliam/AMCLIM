@@ -76,21 +76,24 @@ def TAN_nitrif(tan_pool,temp,theta,theta_sat,pH,fert_type,frac_nh4):
     ## correction for WPFS response
     nitrif_rate = np.maximum(nitrif_rate,0.0)
     tan_nitrif = tan_pool*nitrif_rate*frac_nh4
-    tan_nitrif = np.nan_to_num(tan_nitrif)
+    tan_nitrif = nan_to_num_fast(tan_nitrif)
     return tan_nitrif
 ## calculate plant N uptake rate (to be removed from PARAMETER.py and to be put in LAND.py)
 ## Ammonium and Nitrate N in g/m2; soil C in gC
-def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrateN=0.004):
-
-    ## 290 - 410
-    ## 290, 310, 330, 350, 370, 390, 410
-    ## 1,   2,   3,   4,   5,   6,   (7)
-
+## root activity weighting of plant N uptake from the crop stage index (1-6). It changes once a day,
+## so the last result is kept and reused while the crop stage array is unchanged
+_root_activity_last = [None,None]
+def root_activity_coeff(crop_stageidx,shape):
+    key = None
+    if isinstance(crop_stageidx,np.ndarray):
+        key = (shape,crop_stageidx.shape,crop_stageidx.dtype.str,crop_stageidx.tobytes())
+        if _root_activity_last[0] == key:
+            return _root_activity_last[1]
     ## root activity weighting parameters field
-    v1 = np.zeros(mNH4.shape)
-    v2 = np.zeros(mNH4.shape)
-    v3 = np.zeros(mNH4.shape)
-    v4 = np.zeros(mNH4.shape)
+    v1 = np.zeros(shape)
+    v2 = np.zeros(shape)
+    v3 = np.zeros(shape)
+    v4 = np.zeros(shape)
 
     ## root activity weighting parameters lists
     v1list = [0.1,1.0,1.0,0.5,0.25,0.1] 
@@ -98,18 +101,6 @@ def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrate
     v3list = [0.1,0.25,0.5,1.0,1.0,1.0]
     v4list = [0.1,0.1,0.25,0.5,1.0,1.0]
     Wr1,Wr2,Wr3,Wr4 = 20,40,60,80
-    ## root activity paramter; gN/(g root day)
-    sigmaN20 = 0.05
-    ## root activity parameters; [C], [N], gN/m2
-    K_C, J_N, K_Neff = 0.05, 0.005, 5
-    ## temperature response
-    func_temp = 0.25*np.exp(0.0693*temp)
-    func_temp = np.minimum(func_temp,1.0)
-    ## soil mineral concentration; 
-    Neff = mNH4 + func_temp*mNO3
-    ## non-linear relationship between N uptake and effective soil mineral concentration
-    NC_factor = 1/(1+K_C/substrateC*(1+substrateN/J_N))
-
     ## iterate crop stage idx from 1 to 6
     ## 1 is the starting date for planting
     ## 6 is the 1 stage before harvesting
@@ -132,6 +123,30 @@ def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrate
             v4[con_idx] = v4list[idx-1] 
 
     vcoeff = v1*Wr1+v2*Wr2+v3*Wr3+v4*Wr4
+    if key is not None:
+        _root_activity_last[0] = key
+        _root_activity_last[1] = vcoeff
+    return vcoeff
+
+def plant_N_uptake(mNH4,mNO3,temp,uptake,crop_stageidx,substrateC=0.04,substrateN=0.004):
+
+    ## 290 - 410
+    ## 290, 310, 330, 350, 370, 390, 410
+    ## 1,   2,   3,   4,   5,   6,   (7)
+
+    ## root activity paramter; gN/(g root day)
+    sigmaN20 = 0.05
+    ## root activity parameters; [C], [N], gN/m2
+    K_C, J_N, K_Neff = 0.05, 0.005, 5
+    ## temperature response
+    func_temp = 0.25*np.exp(0.0693*temp)
+    func_temp = np.minimum(func_temp,1.0)
+    ## soil mineral concentration; 
+    Neff = mNH4 + func_temp*mNO3
+    ## non-linear relationship between N uptake and effective soil mineral concentration
+    NC_factor = 1/(1+K_C/substrateC*(1+substrateN/J_N))
+
+    vcoeff = root_activity_coeff(crop_stageidx,mNH4.shape)
     ## gN/m2/s
     if uptake == 'nh4':
         uptake = (sigmaN20*func_temp*vcoeff*(mNH4/(Neff+K_Neff))*NC_factor)/(24*3600)
@@ -250,14 +265,18 @@ def initial_infil(frac_DM):
 ## urea decomposition consumes H+ ion, which leads to pH increase
 ## [app_timing_app] is an indexing map that remarks the timing of fertilizer application with  a shape of [time,lat,lon]
 def soil_pH_postapp(base_pH,app_timing_map,fert_pH=8.5):
-    pH_postapp = np.zeros(CONFIG_mtrx2)
-    for tt in np.arange(base_pH.shape[0]-6):
-        pH_postapp[tt+1][app_timing_map[tt]==1] = fert_pH
-        pH_postapp[tt+2][app_timing_map[tt]==1] = fert_pH
-        pH_postapp[tt+3][app_timing_map[tt]==1] = fert_pH - (1/5)*(fert_pH - base_pH[tt][app_timing_map[tt]==1])
-        pH_postapp[tt+4][app_timing_map[tt]==1] = fert_pH - (2/5)*(fert_pH - base_pH[tt][app_timing_map[tt]==1])
-        pH_postapp[tt+5][app_timing_map[tt]==1] = fert_pH - (3/5)*(fert_pH - base_pH[tt][app_timing_map[tt]==1])
-        pH_postapp[tt+6][app_timing_map[tt]==1] = fert_pH - (4/5)*(fert_pH - base_pH[tt][app_timing_map[tt]==1])
+    ## pH is fert_pH on days 1-2 after an application and returns to the base pH over days 3-6.
+    ## Same values as a loop over application days tt (later days overwrite earlier ones): the
+    ## shifts are applied from day 6 down to day 1, so the most recent application wins.
+    pH_postapp = np.zeros(base_pH.shape)
+    nt = base_pH.shape[0]-6
+    app = (app_timing_map[:nt]==1)
+    base = base_pH[:nt]
+    for kk in (6,5,4,3,2,1):
+        if kk <= 2:
+            pH_postapp[kk:nt+kk][app] = fert_pH
+        else:
+            pH_postapp[kk:nt+kk][app] = fert_pH - ((kk-2)/5)*(fert_pH - base[app])
     pH_postapp[pH_postapp<base_pH] = base_pH[pH_postapp<base_pH]
     return pH_postapp
 ## EMPIRICAL - soil characteristics: adsorption coefficient of NH4+ on soil particles

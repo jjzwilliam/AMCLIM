@@ -47,6 +47,11 @@ box always comes from a box run, never from a global run.
 `AMCLIM_LAT_NORTH`, `AMCLIM_LON_WEST`; see `CONFIG/config.py`). When they are not set, the
 model runs globally exactly as before. It needs no MPI.
 
+`--bands N` runs each LAND case as N latitude bands, one after the other, as N MPI ranks would,
+and joins the outputs. Use it to check that a change gives the same result in every band, for
+example `--bands 2` on either box. Gap-filled met values use the mean of the band, so compare a
+banded run with a banded run of the old code, not with a one-band run.
+
 `tools/env_report.py` prints the Python environment (versions of NumPy, xarray, and so on).
 
 ## Running a main script on a box
