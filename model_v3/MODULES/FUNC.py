@@ -16,14 +16,19 @@ def xr_to_np(arrayin):
 
 ## function: fill nan values (very simple method)
 def field_var_fill(sd_template,input_field):
+    ## plain NumPy arrays (xarray inputs are converted once: the masks are the same, without
+    ## xarray's overhead on every comparison)
+    sd_template = np.asarray(sd_template)
+    input_field = np.asarray(input_field)
     ## duplicate input field
     output_field = np.array(input_field)
     ## calculated filled values, 1) by lat, 2) by lon, 3) global average
     time_fill = np.nanmean(input_field,axis=(1,2))
     days = input_field.shape[0]
+    has_source = (sd_template!=0)
     for dd in np.arange(days):
-        output_field[dd][(sd_template!=0)&np.isnan(input_field[dd])] = time_fill[dd]        
-        output_field[dd][(sd_template!=0)&(input_field[dd]==0)] = time_fill[dd]    
+        output_field[dd][has_source&np.isnan(input_field[dd])] = time_fill[dd]
+        output_field[dd][has_source&(input_field[dd]==0)] = time_fill[dd]
     return output_field
 
 ## function: insert an extra slice (time) to array
