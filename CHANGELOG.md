@@ -57,6 +57,13 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Changed
 
+- **Met files read once per run** (Phase 4e). LAND keeps the hourly met values of the active cells in
+  memory (`MetCache`, up to `CONFIG_met_cache_mb` = 4000 MB per rank, `AMCLIM_MET_CACHE_MB`), so the six
+  cases of a chemfert crop (two fertilisers × three methods), the storage categories of a manure run and
+  the second simulated year no longer read the files again. On the test boxes the met reads drop from
+  32,120 to 4,015 for a dairy manure run and by the same factor of 8 for a crop. Grazing in one pass reads
+  each day once anyway and keeps nothing. Outputs are identical. On EULER the runs were waiting on the
+  shared filesystem for about three quarters of their time, so this mainly shortens that wait.
 - **Lighter output files** (Phase 4d; results rounded). The daily output fields are written as
   float32 at zlib level 4 instead of float64 at level 9 (`CONFIG_output_dtype`,
   `CONFIG_output_complevel`, or `AMCLIM_OUTPUT_DTYPE` and `AMCLIM_OUTPUT_COMPLEVEL`). Values keep about

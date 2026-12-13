@@ -65,6 +65,12 @@ CONFIG_active_cells = os.environ.get("AMCLIM_ACTIVE_CELLS", "1").strip().lower()
 ## instead of bands of equal size. Needs CONFIG_active_cells. Results are the same either way.
 ## Environment variable AMCLIM_BALANCE_BANDS=0 switches it off.
 CONFIG_balance_bands = os.environ.get("AMCLIM_BALANCE_BANDS", "1").strip().lower() in ("1", "true", "yes", "on")
+## LAND: memory per rank (MB) for keeping the hourly met values of the active cells, so that the cases
+## of one run (fertiliser types and methods, storage categories) and the second simulated year read the
+## met files once instead of once per case and year. About 0.4 MB per active cell for a year; when the
+## limit is reached, the rest is read from the files as before. 0 switches it off. Results are the same.
+## Environment variable AMCLIM_MET_CACHE_MB overrides it.
+CONFIG_met_cache_mb = int(os.environ.get("AMCLIM_MET_CACHE_MB", "4000"))
 ## Output files: data type and zlib level of the daily fields (MODULES/OUTPUT.output_encoding). float32
 ## keeps about 7 significant digits; "float64" writes them exactly as computed (v1.0 wrote float64 at
 ## level 9). Files that LAND reads back as input (manureapp, chemfertinfo) stay float64.

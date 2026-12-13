@@ -121,6 +121,10 @@ def run_manure(livestock_key, methods):
     print("Year of study:", CONFIG.sim_year)
     comm.Barrier()
     mmscats = manure_mms_cats(livestock)
+    ## keep the met values of every cell that gets manure from any storage category, so that the
+    ## categories read the met files once (LAND.MetCache)
+    LAND.set_met_cache_cells(np.any([LAND.manure_active_map(livestock, prodsyst, mmscat, phase)
+                                     for phase in ["liquid", "solid"] for mmscat in mmscats[phase]], axis=0))
     for phase in ["liquid", "solid"]:
         for mmscat in mmscats[phase]:
             rows = _rank_rows(comm, LAND.manure_active_map(livestock, prodsyst, mmscat, phase))
@@ -136,6 +140,7 @@ def run_manure(livestock_key, methods):
                              'base.'+str(prodsyst)+'.'+str(livestock)+'.'+str(mmscat)+'.'+str(phase)+'.'+str(tech)+'.'+str(CONFIG.sim_year)+'.nc',
                              attrs=dict(description="AMCLIM-Land_manure_fert: N pathways of manure fertilizer application in "+str(CONFIG.sim_year)))
                 comm.Barrier()
+    LAND.set_met_cache_cells(None)
     print(np.round((time.time()-start)/60, decimals=1), ' mins')
 
 
