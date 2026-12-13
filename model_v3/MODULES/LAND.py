@@ -1,4 +1,5 @@
 from INPUT.input import *
+import MODULES.MONITOR as _monitor
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
@@ -481,6 +482,7 @@ class LAND_module:
             self.o_soil_TAN = np.zeros(outarray_shape)
         
     def sim_env(self,dayidx):
+        _monitor.day(dayidx)
         #### environmental conditions: hourly met data of the day for this rank's rows
         met = MetReader(self.plat1,self.plat2)
         if self.cell_mask is not None and CONFIG_met_cache_mb > 0 and not getattr(self,"_met_read_once",False):
@@ -798,7 +800,7 @@ class LAND_module:
             ## read back as model input: kept float64
             encoding = output_encoding(outds,keep_float64=True)
 
-            outds.to_netcdf(output_path+'chemfertinfo.'+str(crop)+'.'+str(yearofsim)+'.nc',encoding=encoding)
+            _monitor.to_netcdf(outds,output_path+'chemfertinfo.'+str(crop)+'.'+str(yearofsim)+'.nc',encoding=encoding)
             print("ncfile saved.")
         return
 

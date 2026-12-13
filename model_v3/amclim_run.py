@@ -17,6 +17,7 @@ import time
 import numpy as np
 
 import CONFIG.config as CONFIG
+import MODULES.MONITOR as MONITOR
 
 TECHS = {"surf": "broadcasting-surf", "disk": "incorporating-disk", "injection": "deep injection"}
 
@@ -31,7 +32,9 @@ def livestock_prodsyst(key):
 
 def _mpi():
     from mpi4py import MPI
-    return MPI.COMM_WORLD
+    comm = MPI.COMM_WORLD
+    MONITOR.set_rank(comm.Get_rank())
+    return comm
 
 
 ## the latitude rows (first, last+1) of this rank; balanced by the active map when it is given and the
@@ -85,6 +88,7 @@ def run_chemfert(crops, ferts, methods):
             rows = _rank_rows(comm, LAND.chemfert_active_map(crop))
             band = rows[1]-rows[0]
             for tech in methods:
+                MONITOR.start_case(" ".join([crop, fert, tech]))
                 model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, rows=rows,
                                          **_land_module(band, 'mineral', 7.0))
                 model.main(tech, crop, fert, 0, CONFIG.Days*2, sim_type='base', output_stat=True, quality_check=True)
@@ -99,6 +103,7 @@ def run_chemfert(crops, ferts, methods):
                              attrs=dict(description="AMCLIM-Land_chem_fert: N pathways of chemical fertilizer application in "+str(CONFIG.sim_year),
                                         info=TECHS[tech]+" of "+fert+" for: "+str(crop),
                                         urease_scheme="on" if CONFIG.CONFIG_urease else "off"))
+                MONITOR.end_case(comm)
     print(np.round((time.time()-start)/60, decimals=1), ' mins')
 
 
@@ -130,6 +135,7 @@ def run_manure(livestock_key, methods):
             rows = _rank_rows(comm, LAND.manure_active_map(livestock, prodsyst, mmscat, phase))
             band = rows[1]-rows[0]
             for tech in methods:
+                MONITOR.start_case(" ".join([livestock, prodsyst, mmscat, phase, tech]))
                 model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, rows=rows,
                                          **_land_module(band, 'manure', LAND.pH_info[livestock]))
                 model.main(tech, None, None, 0, 2*CONFIG.Days, manure_types[phase], livestock, prodsyst,
@@ -140,6 +146,7 @@ def run_manure(livestock_key, methods):
                              'base.'+str(prodsyst)+'.'+str(livestock)+'.'+str(mmscat)+'.'+str(phase)+'.'+str(tech)+'.'+str(CONFIG.sim_year)+'.nc',
                              attrs=dict(description="AMCLIM-Land_manure_fert: N pathways of manure fertilizer application in "+str(CONFIG.sim_year)))
                 comm.Barrier()
+                MONITOR.end_case(comm)
     LAND.set_met_cache_cells(None)
     print(np.round((time.time()-start)/60, decimals=1), ' mins')
 
@@ -153,6 +160,7 @@ def run_grazing(livestock, prodsysts):
     comm.Barrier()
     for prodsyst in prodsysts:
         print(prodsyst)
+        MONITOR.start_case(livestock+" "+prodsyst+" grazing")
         rows = _rank_rows(comm, LAND.grazing_active_map(livestock, prodsyst))
         band = rows[1]-rows[0]
         model = LAND.LAND_module(prank=comm.Get_rank(), psize=band, rows=rows,
@@ -177,6 +185,7 @@ def run_grazing(livestock, prodsysts):
                      attrs=dict(description="AMCLIM-Land_grazing: N pathways in "+str(CONFIG.sim_year)),
                      nan_to_num=True)
         comm.Barrier()
+        MONITOR.end_case(comm)
     print(np.round((time.time()-start)/60, decimals=1), ' mins')
 
 
@@ -227,53 +236,65 @@ def run_housing(key):
     two_years = CONFIG.Days*2
     print("=============================================")
     if house_type == "barn":
+        MONITOR.start_case(key+" housing barn")
         house = HOUSING.HOUSING_MODULE(livestock_name=livestock, production_system_lvl_idx=prodsyst_idx, housing_type="barn")
         house.barn_sim_main(housing_type="barn", start_idx=0, end_idx=CONFIG.Days,
                             cleaning_frequency=HOUSING.cleaning_freq["barn"], ncfile_o=True)
     elif house_type == "slat-pit_house":
         ## in-situ storage in the pit first, its manure stored outside (solid), then the house with slurry removal
+        MONITOR.start_case(key+" housing slat-pit_house_insitu")
         house = HOUSING.HOUSING_MODULE(livestock_name=livestock, production_system_lvl_idx=prodsyst_idx, housing_type=house_type)
         house.slat_pit_sim_main(housing_type=house_type, start_idx=0, end_idx=two_years,
                                 cleaning_frequency=HOUSING.cleaning_freq["slat-pit_house_insitu"], ncfile_o=True)
         print("=============================================")
+        MONITOR.start_case(key+" MMS_open solid (from house)")
         mms = _mms(MMS, livestock, prodsyst_idx, "MMS_open", "solid", house, poultry)
         mms.MMS_sim_main(mms_cat="MMS_open", phase="solid", start_day_idx=0, end_day_idx=two_years, from_insitu=True, stat=True)
         print("=============================================")
+        MONITOR.start_case(key+" housing slat-pit_house")
         house = HOUSING.HOUSING_MODULE(livestock_name=livestock, production_system_lvl_idx=prodsyst_idx, housing_type=house_type)
         house.slat_pit_sim_main(housing_type=house_type, start_idx=0, end_idx=two_years,
                                 cleaning_frequency=HOUSING.cleaning_freq["slat-pit_house"], ncfile_o=True)
     elif house_type == "poultry_house":
         ## house with litter first, its manure stored outside (solid), then the house without litter
+        MONITOR.start_case(key+" housing poultry_house_with_litter")
         house = HOUSING.HOUSING_MODULE(livestock_name=livestock, production_system_lvl_idx=prodsyst_idx, housing_type="poultry_house")
         house.poultry_house_sim_main(housing_type="poultry_house", start_idx=0, end_idx=two_years,
                                      cleaning_frequency=HOUSING.cleaning_freq["poultry_house_with_litter"], litter=True)
         print("=============================================")
+        MONITOR.start_case(key+" MMS_open solid (from house)")
         mms = _mms(MMS, livestock, prodsyst_idx, "MMS_open", "solid", house, poultry)
         mms.MMS_sim_main(mms_cat="MMS_open", phase="solid", start_day_idx=0, end_day_idx=two_years, from_insitu=True, stat=True)
         print("=============================================")
+        MONITOR.start_case(key+" housing poultry_house")
         house = HOUSING.HOUSING_MODULE(livestock_name=livestock, production_system_lvl_idx=prodsyst_idx, housing_type="poultry_house")
         house.poultry_house_sim_main(housing_type="poultry_house", start_idx=0, end_idx=two_years,
                                      cleaning_frequency=HOUSING.cleaning_freq["poultry_house"], litter=False)
     elif house_type == "poultry_house_backyard":
         ## backyard poultry: house without litter; manure stored outside (solid) only. from_insitu=True is
         ## not truly in-situ but sets the area of the field on which the manure is applied
+        MONITOR.start_case(key+" housing poultry_house")
         house = HOUSING.HOUSING_MODULE(livestock_name=livestock, production_system_lvl_idx=prodsyst_idx, housing_type="poultry_house")
         house.poultry_house_sim_main(housing_type="poultry_house", start_idx=0, end_idx=two_years,
                                      cleaning_frequency=HOUSING.cleaning_freq["poultry_house"], litter=False)
         print("=============================================")
+        MONITOR.start_case(key+" MMS_open solid (from house)")
         mms = _mms(MMS, livestock, prodsyst_idx, "MMS_open", "solid", house, poultry)
         mms.MMS_sim_main(mms_cat="MMS_open", phase="solid", start_day_idx=0, end_day_idx=two_years, from_insitu=True, stat=True)
         mms.output_MMS_pathway(output_stat=True)
+        MONITOR.end_case()
         return
     print("=============================================")
     for phase in ["liquid", "solid"]:
         mmscats = liquid_cats if phase == "liquid" else ["MMS_indoor", "MMS_open"]
         for mmscat in mmscats:
+            MONITOR.start_case(key+" "+mmscat+" "+phase)
             mms = _mms(MMS, livestock, prodsyst_idx, mmscat, phase, house, poultry)
             mms.MMS_sim_main(mms_cat=mmscat, phase=phase, start_day_idx=0, end_day_idx=two_years, stat=True)
             if phase == "solid" and mmscat == "MMS_open":
                 mms.output_MMS_pathway(output_stat=True)
             print("=============================================")
+    MONITOR.end_case()
 
 
 def main(argv=None):
@@ -292,6 +313,10 @@ def main(argv=None):
     p = sub.add_parser("housing", help="housing and manure storage (HOUSING, MMS; one process)")
     p.add_argument("--livestock", required=True, choices=list(HOUSING_CASES))
     args = ap.parse_args(argv)
+    nranks = 1
+    if args.module != "housing":
+        nranks = _mpi().Get_size()
+    MONITOR.job_start(args.module, nranks)
     if args.module == "chemfert":
         run_chemfert(args.crops, args.ferts, args.methods)
     elif args.module == "manure":

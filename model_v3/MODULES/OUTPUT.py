@@ -6,6 +6,7 @@ import xarray as xr
 import pandas as pd
 
 import CONFIG.config as CONFIG
+import MODULES.MONITOR as _monitor
 
 ## one output variable: name in the file, the [Days, band, lon] array of this rank, unit and long name
 class OutputField:
@@ -51,7 +52,8 @@ def output_encoding(ds,keep_float64=False,complevel=None):
 ## gather the fields of all ranks and write them on rank 0 to <output_path><filename>;
 ## attrs: global attributes after model_version (e.g. description, info), units="gN per grid" is added
 def write_output(comm,fields,filename,attrs,nan_to_num=False,complevel=None):
-    gathered = [(ff,gather_field(comm,ff.data,nan_to_num=nan_to_num)) for ff in fields]
+    with _monitor.timed("write"):
+        gathered = [(ff,gather_field(comm,ff.data,nan_to_num=nan_to_num)) for ff in fields]
     if comm.Get_rank() != 0:
         return None
     lats = CONFIG.CONFIG_lat_north - CONFIG.CONFIG_dlat*np.arange(CONFIG.CONFIG_lats)
@@ -70,7 +72,7 @@ def write_output(comm,fields,filename,attrs,nan_to_num=False,complevel=None):
         outds[ff.name].attrs["long name"] = ff.long_name
     encoding = output_encoding(outds,complevel=complevel)
     full_path = CONFIG.output_path+filename
-    outds.to_netcdf(path=str(full_path),mode="w",encoding=encoding)
+    _monitor.to_netcdf(outds,path=str(full_path),mode="w",encoding=encoding)
     print("ncfile saved:",full_path)
     outds.close()
     return full_path

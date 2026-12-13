@@ -11,6 +11,19 @@ evaporation read as hourly values) and the EULER set-up.
 
 ### Added
 
+- **Run monitoring in the job log** (Phase 4e, [#16](https://github.com/jjzwilliam/AMCLIM/pull/16);
+  no change in results). `MODULES/MONITOR.py` writes timestamped lines:
+  - at the start, the module, the year, the number of ranks, the host, the Slurm job and the
+    `AMCLIM_*` settings;
+  - every 30 simulated days, a progress line from rank 0 with the minutes so far, the time spent
+    reading met files and the current and peak memory (`CONFIG_progress_days`,
+    `AMCLIM_PROGRESS_DAYS`; 0 switches it off);
+  - at the end of each case (a crop, fertiliser and method; a storage category; a house), a summary
+    with the slowest rank's met-read, write and other time, and the peak memory of the largest rank
+    and of all ranks.
+
+  Met files are now read when a day is asked for rather than lazily, so that the read time can be
+  counted. A large share of time on met reads means the run is waiting on the file system.
 - **Urease scheme** ([#4](https://github.com/jjzwilliam/AMCLIM/pull/4)). The urease factor M
   (`MODULES/UREASE.py`) limits the hydrolysis of chemical urea fertiliser in LAND. It is off by
   default: switch it on with `CONFIG_urease = True` in `CONFIG/config.py`, or `AMCLIM_UREASE=1`

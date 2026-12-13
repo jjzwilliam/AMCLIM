@@ -81,6 +81,9 @@ CONFIG_output_complevel = int(os.environ.get("AMCLIM_OUTPUT_COMPLEVEL", "4"))
 ## which reads the met data least often; memory for the spot arrays grows with min(this, 60), about
 ## 1 MB per grid cell at 60, so a smaller value (e.g. 15) lowers memory per rank for a few more reads
 CONFIG_grazing_spots_per_pass = int(os.environ.get("AMCLIM_GRAZING_SPOTS_PER_PASS", "0"))
+## a progress line in the log every this many simulated days (MODULES/MONITOR.py); 0 switches it off.
+## Environment variable AMCLIM_PROGRESS_DAYS overrides it.
+CONFIG_progress_days = int(os.environ.get("AMCLIM_PROGRESS_DAYS", "30"))
 ## daily simulation or hourly simulation
 nhours = 24
 ## currently not consider leap year

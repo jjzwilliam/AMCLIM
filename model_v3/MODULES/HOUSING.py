@@ -4,6 +4,7 @@
 ####################################
 
 from INPUT.input import *
+import MODULES.MONITOR as _monitor
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
@@ -395,6 +396,7 @@ class HOUSING_MODULE:
 
     ## housing environmental conditions; and diagnostic variables
     def sim_env(self,house_env,housing_type,dayidx):
+        _monitor.day(dayidx)
         ## hourly met data of the day, all rows
         met = MetReader()
         temp_data = met.hourly("t2m",dayidx) - 273.15
@@ -1178,7 +1180,7 @@ class HOUSING_MODULE:
 
         encoding = output_encoding(outds)
         print("xarray saved.")
-        outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+'.'+housing_type+with_litter+insitu+\
+        _monitor.to_netcdf(outds,output_path+self.livestock+'.'+self.production_system+'.'+housing_type+with_litter+insitu+\
                             '.'+str(sim_year)+'.nc',encoding=encoding)
         print("ncfile saved.")
 

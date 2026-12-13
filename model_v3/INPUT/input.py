@@ -11,6 +11,7 @@ from pathlib import Path
 ####################################
 from CONFIG.config import *        ## animal data file names specified in CONFIG.config.py
 from MODULES.FUNC import *
+import MODULES.MONITOR as _monitor
 
 ## directing input file directory
 animal_data_path = 'animal_data/'
@@ -111,12 +112,14 @@ class MetReader:
         self.plat1 = plat1
         self.plat2 = plat2
 
+    ## read now (not lazily), so that the time spent reading is counted (MODULES/MONITOR.py)
     def hourly(self,name,dayidx):
         hhidx = day_of_year(dayidx)*24
         ds, var = self.FIELDS[name]
-        if self.plat1 is None and self.plat2 is None:
-            return ds[var][hhidx:hhidx+24]
-        return ds[var][hhidx:hhidx+24,self.plat1:self.plat2,:]
+        with _monitor.timed("met"):
+            if self.plat1 is None and self.plat2 is None:
+                return ds[var][hhidx:hhidx+24].load()
+            return ds[var][hhidx:hhidx+24,self.plat1:self.plat2,:].load()
 
     ## the same as a NumPy array (arithmetic on it skips xarray's overhead)
     def hourly_values(self,name,dayidx):
@@ -130,6 +133,8 @@ def _tempmin10d_running(plat1=None,plat2=None):
     t2m = temp_file.t2m
     if plat1 is not None or plat2 is not None:
         t2m = t2m[:,plat1:plat2,:]
+    with _monitor.timed("met"):
+        t2m = t2m.copy(deep=False).load()
     tempmin = t2m.resample(time="D").min()
     tempmin10d = tempmin.rolling(time=10).mean().values
     for dd in np.arange(0,10):
