@@ -3,6 +3,7 @@
 ## import essential AMCLIM modules
 ####################################
 from INPUT.input import *
+import MODULES.MONITOR as _monitor
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
@@ -390,6 +391,7 @@ class MMS_module:
         return
 
     def sim_env(self,mms_type,mms_phase,dayidx):
+        _monitor.day(dayidx)
 
         ## hourly met data of the day, all rows
         met = MetReader()
@@ -1165,7 +1167,7 @@ class MMS_module:
         
         encoding = output_encoding(outds)
 
-        outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+'.'+mms_cat+'.'+phase+insitu+\
+        _monitor.to_netcdf(outds,output_path+self.livestock+'.'+self.production_system+'.'+mms_cat+'.'+phase+insitu+\
                             '.'+str(sim_year)+'.nc',encoding=encoding)
         print("ncfile saved.")
 
@@ -1207,7 +1209,7 @@ class MMS_module:
 
         encoding = output_encoding(outds,keep_float64=True)  ## read back by LAND
 
-        outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+'.'+mms_cat+'.'+phase+\
+        _monitor.to_netcdf(outds,output_path+self.livestock+'.'+self.production_system+'.'+mms_cat+'.'+phase+\
                             '.'+str(sim_year)+'.manureapp.nc',encoding=encoding)
         print("manure app ncfile saved.")
 
@@ -1267,7 +1269,7 @@ class MMS_module:
 
         encoding = output_encoding(outds)
 
-        outds.to_netcdf(output_path+self.livestock+'.'+self.production_system+\
+        _monitor.to_netcdf(outds,output_path+self.livestock+'.'+self.production_system+\
                             '.MMSpathway.'+str(sim_year)+'.nc',encoding=encoding)
         print("manure pathway ncfile saved.")
 

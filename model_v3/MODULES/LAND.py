@@ -1,4 +1,5 @@
 from INPUT.input import *
+import MODULES.MONITOR as _monitor
 from CONFIG.config import *
 from MODULES.PARAMETERS import *
 from MODULES.FUNC import *
@@ -75,6 +76,58 @@ f_dung_pat = 0.04
 frac_FYM = 0.5
 ## grazing span days
 grazing_span = 60
+
+## Hourly met values of the active cells of this rank, kept in memory across the LAND runs of this process
+## (CONFIG_met_cache_mb). The values are the ones read from the files, so results do not change; the cases
+## of a run and the second simulated year then read each day of the met files once.
+class MetCache:
+    def __init__(self):
+        self.cells_hint = None
+        self.reset(None,None)
+
+    def reset(self,rows,cells):
+        self.rows = rows           ## (plat1, plat2) of the band
+        self.cells = cells         ## [lat, lon] of the band: the cells whose values are kept
+        self.values = {}           ## (field, day of year) -> [24, ncell] array
+        self.nbytes = 0
+
+    ## the cells to keep for a run over rows with active cells `mask`: the hint (e.g. the union over the
+    ## storage categories of a livestock) when it covers them, otherwise the run's own cells
+    def prepare(self,rows,mask):
+        if self.rows == rows and self.cells is not None and not np.any(mask & ~self.cells):
+            return
+        cells = mask
+        if self.cells_hint is not None:
+            hint = np.asarray(self.cells_hint,dtype=bool)[rows[0]:rows[1],:]
+            if not np.any(mask & ~hint):
+                cells = hint
+        self.reset(rows,cells.copy())
+
+    ## positions of the run's active cells among the kept cells (None when they are the same)
+    def positions(self,mask):
+        if np.array_equal(mask,self.cells):
+            return None
+        return np.flatnonzero(mask[self.cells])
+
+    def get(self,met,name,dayidx,positions):
+        key = (name,day_of_year(dayidx))
+        vals = self.values.get(key)
+        if vals is None:
+            vals = np.ascontiguousarray(met.hourly_values(name,dayidx)[...,self.cells])
+            if self.nbytes + vals.nbytes <= CONFIG_met_cache_mb*1e6:
+                vals.flags.writeable = False
+                self.values[key] = vals
+                self.nbytes += vals.nbytes
+        if positions is not None:
+            vals = vals[...,positions]
+        return vals[...,np.newaxis,:]
+
+MET_CACHE = MetCache()
+
+## keep the met values of these cells ([lat, lon] of the whole grid) for the next LAND runs, e.g. the
+## union of the cells of several runs that follow; None: the cells of each run
+def set_met_cache_cells(cells):
+    MET_CACHE.cells_hint = None if cells is None else np.asarray(cells,dtype=bool)
 
 ## Where N is applied, over the whole grid [lat,lon]: used to give the MPI ranks bands with about the same
 ## number of active cells (MODULES/BANDS.py). Only the band edges depend on these maps, not the results.
@@ -429,28 +482,37 @@ class LAND_module:
             self.o_soil_TAN = np.zeros(outarray_shape)
         
     def sim_env(self,dayidx):
+        _monitor.day(dayidx)
         #### environmental conditions: hourly met data of the day for this rank's rows
         met = MetReader(self.plat1,self.plat2)
+        if self.cell_mask is not None and CONFIG_met_cache_mb > 0 and not getattr(self,"_met_read_once",False):
+            if getattr(self,"_met_positions",False) is False:
+                MET_CACHE.prepare((self.plat1,self.plat2),self.cell_mask)
+                self._met_positions = MET_CACHE.positions(self.cell_mask)
+            positions = self._met_positions
+            met_values = lambda name: MET_CACHE.get(met,name,dayidx,positions)
+        else:
+            met_values = lambda name: self.compress(met.hourly_values(name,dayidx))
         ## soil temperature; K to degC
-        self.soil_temp[0,1:] = self.compress(met.hourly_values("stl1",dayidx)) - 273.15
-        self.soil_temp[1,1:] = self.compress(met.hourly_values("stl2",dayidx)) - 273.15
+        self.soil_temp[0,1:] = met_values("stl1") - 273.15
+        self.soil_temp[1,1:] = met_values("stl2") - 273.15
         ## soil moisture; m3/m3
-        self.soil_moist[0,1:] = self.compress(met.hourly_values("swvl1",dayidx))
-        self.soil_moist[1,1:] = self.compress(met.hourly_values("swvl2",dayidx))
+        self.soil_moist[0,1:] = met_values("swvl1")
+        self.soil_moist[1,1:] = met_values("swvl2")
         self.soil_moist = np.maximum(self.soil_moist,0.0)
 
         ## relative humidity 
-        self.rhum[1:] = self.compress(met.hourly_values("rhum2m",dayidx))
+        self.rhum[1:] = met_values("rhum2m")
         ## evaporation from bare soil; m to g/m2/s
-        self.evap[1:] = self.compress(met.hourly_values("evabs",dayidx))*(-1e6)/(timestep*3600)
+        self.evap[1:] = met_values("evabs")*(-1e6)/(timestep*3600)
         ## rainfall; kg/m2 to g/m2/s
-        self.rainfall[1:] = self.compress(met.hourly_values("tcrw",dayidx))*1e3/(timestep*3600)
+        self.rainfall[1:] = met_values("tcrw")*1e3/(timestep*3600)
         ## surface runoff; m to m/s
-        self.surfrunoffrate[1:] = self.compress(met.hourly_values("sro",dayidx))/(timestep*3600)
+        self.surfrunoffrate[1:] = met_values("sro")/(timestep*3600)
         ## sub-surface runoff; m to m/s
-        self.subrunoffrate[1:] = self.compress(met.hourly_values("ssro",dayidx))/(timestep*3600)
+        self.subrunoffrate[1:] = met_values("ssro")/(timestep*3600)
         ## atmospheric resistances; s/m
-        self.R_atm[1:] = self.compress(met.hourly_values("RAM1",dayidx))+self.compress(met.hourly_values("RB1",dayidx))
+        self.R_atm[1:] = met_values("RAM1")+met_values("RB1")
 
         ## soil porosity from bulk density (kg/dm3); static, so computed on the first day only
         if getattr(self,"_soilporosity",None) is None:
@@ -738,7 +800,7 @@ class LAND_module:
             ## read back as model input: kept float64
             encoding = output_encoding(outds,keep_float64=True)
 
-            outds.to_netcdf(output_path+'chemfertinfo.'+str(crop)+'.'+str(yearofsim)+'.nc',encoding=encoding)
+            _monitor.to_netcdf(outds,output_path+'chemfertinfo.'+str(crop)+'.'+str(yearofsim)+'.nc',encoding=encoding)
             print("ncfile saved.")
         return
 
@@ -1937,6 +1999,8 @@ class LAND_module:
         ## day k) uses slot k % nspot, which is cleared on its deposit day and when the spot ends.
         base_pH = soilph[0]
         per_pass = CONFIG_grazing_spots_per_pass if CONFIG_grazing_spots_per_pass > 0 else end_day_idx-start_day_idx
+        ## one pass reads each day of the met files once, so the met values are not kept (MetCache)
+        self._met_read_once = (per_pass >= end_day_idx-start_day_idx)
         for pass_start in range(start_day_idx,end_day_idx,per_pass):
             pass_end = min(pass_start+per_pass,end_day_idx)
             nspot = min(span_day,pass_end-pass_start)
